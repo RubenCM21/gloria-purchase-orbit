@@ -28,3 +28,10 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## SIE Gloria architecture
+- Enterprise state lives as one JSON document (`sie_states` row `main`) with optimistic version checks; snapshots in `sie_snapshots`. Why: one ERP truth for all agents, atomic commits, cheap restore points.
+- Engine in `src/lib/sie/` is pure TS (no I/O): `engine.ts` (A0 events/clock/orchestrator), `planning.ts` (A2), `logistics.ts` (A4/A5), `commercial.ts` (A1/A6), `incidents.ts`, `actions.ts`. Only `store.server.ts` and `chat.server.ts` touch DB/AI. Why: deterministic, unit-testable rules (`src/test/engine.test.ts`).
+- Time advances lazily on each request from the operating clock (max 3 sim days per request), processing the agenda chronologically. Why: Workers are stateless; no server timers.
+- LLM only picks tools; every change goes through `applyClientOp`. Chat replays recorded ops on fresh state at save. Why: spec forbids AI inventing quantities/prices.
+- Client portal data is filtered server-side in `views.ts#clientView`. Why: clients must not see other clients or internal data.

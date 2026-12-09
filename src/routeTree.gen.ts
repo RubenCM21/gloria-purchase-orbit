@@ -10,33 +10,216 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as InternoRouteImport } from './routes/interno'
+import { Route as InternoIndexRouteImport } from './routes/interno.index'
+import { Route as InternoAbastecimientoRouteImport } from './routes/interno.abastecimiento'
+import { Route as InternoActivosRouteImport } from './routes/interno.activos'
+import { Route as InternoAlmacenesRouteImport } from './routes/interno.almacenes'
+import { Route as InternoAuditoriaRouteImport } from './routes/interno.auditoria'
+import { Route as InternoBiRouteImport } from './routes/interno.bi'
+import { Route as InternoCalidadRouteImport } from './routes/interno.calidad'
+import { Route as InternoComercialRouteImport } from './routes/interno.comercial'
+import { Route as InternoConfiguracionRouteImport } from './routes/interno.configuracion'
+import { Route as InternoFinanzasRouteImport } from './routes/interno.finanzas'
+import { Route as InternoPlaneamientoRouteImport } from './routes/interno.planeamiento'
+import { Route as InternoProduccionRouteImport } from './routes/interno.produccion'
+import { Route as InternoSimulacionRouteImport } from './routes/interno.simulacion'
+import { Route as InternoTransporteRouteImport } from './routes/interno.transporte'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const InternoRoute = InternoRouteImport.update({
+  id: '/interno',
+  path: '/interno',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const InternoIndexRoute = InternoIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => InternoRoute,
+} as any)
+const InternoAbastecimientoRoute = InternoAbastecimientoRouteImport.update({
+  id: '/abastecimiento',
+  path: '/abastecimiento',
+  getParentRoute: () => InternoRoute,
+} as any)
+const InternoActivosRoute = InternoActivosRouteImport.update({
+  id: '/activos',
+  path: '/activos',
+  getParentRoute: () => InternoRoute,
+} as any)
+const InternoAlmacenesRoute = InternoAlmacenesRouteImport.update({
+  id: '/almacenes',
+  path: '/almacenes',
+  getParentRoute: () => InternoRoute,
+} as any)
+const InternoAuditoriaRoute = InternoAuditoriaRouteImport.update({
+  id: '/auditoria',
+  path: '/auditoria',
+  getParentRoute: () => InternoRoute,
+} as any)
+const InternoBiRoute = InternoBiRouteImport.update({
+  id: '/bi',
+  path: '/bi',
+  getParentRoute: () => InternoRoute,
+} as any)
+const InternoCalidadRoute = InternoCalidadRouteImport.update({
+  id: '/calidad',
+  path: '/calidad',
+  getParentRoute: () => InternoRoute,
+} as any)
+const InternoComercialRoute = InternoComercialRouteImport.update({
+  id: '/comercial',
+  path: '/comercial',
+  getParentRoute: () => InternoRoute,
+} as any)
+const InternoConfiguracionRoute = InternoConfiguracionRouteImport.update({
+  id: '/configuracion',
+  path: '/configuracion',
+  getParentRoute: () => InternoRoute,
+} as any)
+const InternoFinanzasRoute = InternoFinanzasRouteImport.update({
+  id: '/finanzas',
+  path: '/finanzas',
+  getParentRoute: () => InternoRoute,
+} as any)
+const InternoPlaneamientoRoute = InternoPlaneamientoRouteImport.update({
+  id: '/planeamiento',
+  path: '/planeamiento',
+  getParentRoute: () => InternoRoute,
+} as any)
+const InternoProduccionRoute = InternoProduccionRouteImport.update({
+  id: '/produccion',
+  path: '/produccion',
+  getParentRoute: () => InternoRoute,
+} as any)
+const InternoSimulacionRoute = InternoSimulacionRouteImport.update({
+  id: '/simulacion',
+  path: '/simulacion',
+  getParentRoute: () => InternoRoute,
+} as any)
+const InternoTransporteRoute = InternoTransporteRouteImport.update({
+  id: '/transporte',
+  path: '/transporte',
+  getParentRoute: () => InternoRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/interno': typeof InternoRouteWithChildren
+  '/interno/abastecimiento': typeof InternoAbastecimientoRoute
+  '/interno/activos': typeof InternoActivosRoute
+  '/interno/almacenes': typeof InternoAlmacenesRoute
+  '/interno/auditoria': typeof InternoAuditoriaRoute
+  '/interno/bi': typeof InternoBiRoute
+  '/interno/calidad': typeof InternoCalidadRoute
+  '/interno/comercial': typeof InternoComercialRoute
+  '/interno/configuracion': typeof InternoConfiguracionRoute
+  '/interno/finanzas': typeof InternoFinanzasRoute
+  '/interno/planeamiento': typeof InternoPlaneamientoRoute
+  '/interno/produccion': typeof InternoProduccionRoute
+  '/interno/simulacion': typeof InternoSimulacionRoute
+  '/interno/transporte': typeof InternoTransporteRoute
+  '/interno/': typeof InternoIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/interno/abastecimiento': typeof InternoAbastecimientoRoute
+  '/interno/activos': typeof InternoActivosRoute
+  '/interno/almacenes': typeof InternoAlmacenesRoute
+  '/interno/auditoria': typeof InternoAuditoriaRoute
+  '/interno/bi': typeof InternoBiRoute
+  '/interno/calidad': typeof InternoCalidadRoute
+  '/interno/comercial': typeof InternoComercialRoute
+  '/interno/configuracion': typeof InternoConfiguracionRoute
+  '/interno/finanzas': typeof InternoFinanzasRoute
+  '/interno/planeamiento': typeof InternoPlaneamientoRoute
+  '/interno/produccion': typeof InternoProduccionRoute
+  '/interno/simulacion': typeof InternoSimulacionRoute
+  '/interno/transporte': typeof InternoTransporteRoute
+  '/interno': typeof InternoIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/interno': typeof InternoRouteWithChildren
+  '/interno/abastecimiento': typeof InternoAbastecimientoRoute
+  '/interno/activos': typeof InternoActivosRoute
+  '/interno/almacenes': typeof InternoAlmacenesRoute
+  '/interno/auditoria': typeof InternoAuditoriaRoute
+  '/interno/bi': typeof InternoBiRoute
+  '/interno/calidad': typeof InternoCalidadRoute
+  '/interno/comercial': typeof InternoComercialRoute
+  '/interno/configuracion': typeof InternoConfiguracionRoute
+  '/interno/finanzas': typeof InternoFinanzasRoute
+  '/interno/planeamiento': typeof InternoPlaneamientoRoute
+  '/interno/produccion': typeof InternoProduccionRoute
+  '/interno/simulacion': typeof InternoSimulacionRoute
+  '/interno/transporte': typeof InternoTransporteRoute
+  '/interno/': typeof InternoIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths:
+    | '/'
+    | '/interno'
+    | '/interno/abastecimiento'
+    | '/interno/activos'
+    | '/interno/almacenes'
+    | '/interno/auditoria'
+    | '/interno/bi'
+    | '/interno/calidad'
+    | '/interno/comercial'
+    | '/interno/configuracion'
+    | '/interno/finanzas'
+    | '/interno/planeamiento'
+    | '/interno/produccion'
+    | '/interno/simulacion'
+    | '/interno/transporte'
+    | '/interno/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to:
+    | '/'
+    | '/interno/abastecimiento'
+    | '/interno/activos'
+    | '/interno/almacenes'
+    | '/interno/auditoria'
+    | '/interno/bi'
+    | '/interno/calidad'
+    | '/interno/comercial'
+    | '/interno/configuracion'
+    | '/interno/finanzas'
+    | '/interno/planeamiento'
+    | '/interno/produccion'
+    | '/interno/simulacion'
+    | '/interno/transporte'
+    | '/interno'
+  id:
+    | '__root__'
+    | '/'
+    | '/interno'
+    | '/interno/abastecimiento'
+    | '/interno/activos'
+    | '/interno/almacenes'
+    | '/interno/auditoria'
+    | '/interno/bi'
+    | '/interno/calidad'
+    | '/interno/comercial'
+    | '/interno/configuracion'
+    | '/interno/finanzas'
+    | '/interno/planeamiento'
+    | '/interno/produccion'
+    | '/interno/simulacion'
+    | '/interno/transporte'
+    | '/interno/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  InternoRoute: typeof InternoRouteWithChildren
 }
 
 declare module '@tanstack/react-router' {
@@ -48,11 +231,154 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/interno': {
+      id: '/interno'
+      path: '/interno'
+      fullPath: '/interno'
+      preLoaderRoute: typeof InternoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/interno/': {
+      id: '/interno/'
+      path: '/'
+      fullPath: '/interno/'
+      preLoaderRoute: typeof InternoIndexRouteImport
+      parentRoute: typeof InternoRoute
+    }
+    '/interno/abastecimiento': {
+      id: '/interno/abastecimiento'
+      path: '/abastecimiento'
+      fullPath: '/interno/abastecimiento'
+      preLoaderRoute: typeof InternoAbastecimientoRouteImport
+      parentRoute: typeof InternoRoute
+    }
+    '/interno/activos': {
+      id: '/interno/activos'
+      path: '/activos'
+      fullPath: '/interno/activos'
+      preLoaderRoute: typeof InternoActivosRouteImport
+      parentRoute: typeof InternoRoute
+    }
+    '/interno/almacenes': {
+      id: '/interno/almacenes'
+      path: '/almacenes'
+      fullPath: '/interno/almacenes'
+      preLoaderRoute: typeof InternoAlmacenesRouteImport
+      parentRoute: typeof InternoRoute
+    }
+    '/interno/auditoria': {
+      id: '/interno/auditoria'
+      path: '/auditoria'
+      fullPath: '/interno/auditoria'
+      preLoaderRoute: typeof InternoAuditoriaRouteImport
+      parentRoute: typeof InternoRoute
+    }
+    '/interno/bi': {
+      id: '/interno/bi'
+      path: '/bi'
+      fullPath: '/interno/bi'
+      preLoaderRoute: typeof InternoBiRouteImport
+      parentRoute: typeof InternoRoute
+    }
+    '/interno/calidad': {
+      id: '/interno/calidad'
+      path: '/calidad'
+      fullPath: '/interno/calidad'
+      preLoaderRoute: typeof InternoCalidadRouteImport
+      parentRoute: typeof InternoRoute
+    }
+    '/interno/comercial': {
+      id: '/interno/comercial'
+      path: '/comercial'
+      fullPath: '/interno/comercial'
+      preLoaderRoute: typeof InternoComercialRouteImport
+      parentRoute: typeof InternoRoute
+    }
+    '/interno/configuracion': {
+      id: '/interno/configuracion'
+      path: '/configuracion'
+      fullPath: '/interno/configuracion'
+      preLoaderRoute: typeof InternoConfiguracionRouteImport
+      parentRoute: typeof InternoRoute
+    }
+    '/interno/finanzas': {
+      id: '/interno/finanzas'
+      path: '/finanzas'
+      fullPath: '/interno/finanzas'
+      preLoaderRoute: typeof InternoFinanzasRouteImport
+      parentRoute: typeof InternoRoute
+    }
+    '/interno/planeamiento': {
+      id: '/interno/planeamiento'
+      path: '/planeamiento'
+      fullPath: '/interno/planeamiento'
+      preLoaderRoute: typeof InternoPlaneamientoRouteImport
+      parentRoute: typeof InternoRoute
+    }
+    '/interno/produccion': {
+      id: '/interno/produccion'
+      path: '/produccion'
+      fullPath: '/interno/produccion'
+      preLoaderRoute: typeof InternoProduccionRouteImport
+      parentRoute: typeof InternoRoute
+    }
+    '/interno/simulacion': {
+      id: '/interno/simulacion'
+      path: '/simulacion'
+      fullPath: '/interno/simulacion'
+      preLoaderRoute: typeof InternoSimulacionRouteImport
+      parentRoute: typeof InternoRoute
+    }
+    '/interno/transporte': {
+      id: '/interno/transporte'
+      path: '/transporte'
+      fullPath: '/interno/transporte'
+      preLoaderRoute: typeof InternoTransporteRouteImport
+      parentRoute: typeof InternoRoute
+    }
   }
 }
 
+interface InternoRouteChildren {
+  InternoAbastecimientoRoute: typeof InternoAbastecimientoRoute
+  InternoActivosRoute: typeof InternoActivosRoute
+  InternoAlmacenesRoute: typeof InternoAlmacenesRoute
+  InternoAuditoriaRoute: typeof InternoAuditoriaRoute
+  InternoBiRoute: typeof InternoBiRoute
+  InternoCalidadRoute: typeof InternoCalidadRoute
+  InternoComercialRoute: typeof InternoComercialRoute
+  InternoConfiguracionRoute: typeof InternoConfiguracionRoute
+  InternoFinanzasRoute: typeof InternoFinanzasRoute
+  InternoPlaneamientoRoute: typeof InternoPlaneamientoRoute
+  InternoProduccionRoute: typeof InternoProduccionRoute
+  InternoSimulacionRoute: typeof InternoSimulacionRoute
+  InternoTransporteRoute: typeof InternoTransporteRoute
+  InternoIndexRoute: typeof InternoIndexRoute
+}
+
+const InternoRouteChildren: InternoRouteChildren = {
+  InternoAbastecimientoRoute: InternoAbastecimientoRoute,
+  InternoActivosRoute: InternoActivosRoute,
+  InternoAlmacenesRoute: InternoAlmacenesRoute,
+  InternoAuditoriaRoute: InternoAuditoriaRoute,
+  InternoBiRoute: InternoBiRoute,
+  InternoCalidadRoute: InternoCalidadRoute,
+  InternoComercialRoute: InternoComercialRoute,
+  InternoConfiguracionRoute: InternoConfiguracionRoute,
+  InternoFinanzasRoute: InternoFinanzasRoute,
+  InternoPlaneamientoRoute: InternoPlaneamientoRoute,
+  InternoProduccionRoute: InternoProduccionRoute,
+  InternoSimulacionRoute: InternoSimulacionRoute,
+  InternoTransporteRoute: InternoTransporteRoute,
+  InternoIndexRoute: InternoIndexRoute,
+}
+
+const InternoRouteWithChildren =
+  InternoRoute._addFileChildren(InternoRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  InternoRoute: InternoRouteWithChildren,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
