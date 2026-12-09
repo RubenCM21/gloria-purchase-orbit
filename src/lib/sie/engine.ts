@@ -1,10 +1,10 @@
 // A0 Orquestador: event engine, operating clock and automatic coordination (spec 12, 24, 31, 36, 49).
-import { ACOPIO, CONVERSION_PER_BOX, MACHINES, MATERIALS, PRODUCTS, SKUS, VEHICLES, ZONES, type Sku } from "./master";
+import { ACOPIO, CONVERSION_PER_BOX, MACHINES, MATERIALS, PRODUCTS, SKUS, VEHICLES, ZONES, TANKERS, type Sku } from "./master";
 import type { Delivery, Incident, Lot, SieState } from "./types";
 import { DAY, HOUR, MIN, at, dayStart } from "./time";
 import { budgetAvailable, budgetCommit, budgetExecute, extraCost, log, nextId, notify, post, schedule } from "./core";
-import { committedQty, createOp, createPurchase, crewAvailable, dayFor, externalOption, forecast, lifeOk, lineMachinesUp, planDay, supply, take } from "./planning";
-import { applyTrip, findTrip, prepPlan, reroute, refreshTrip, buildTrip } from "./logistics";
+import { committedQty, createOp, createPurchase, crewAvailable, dayFor, externalOption, forecast, lifeOk, lineMachinesUp, planDay, supply, take, productionStart, refreshCalendars, runMrp } from "./planning";
+import { applyTrip, findTrip, prepPlan, reroute, refreshTrip, buildTrip, transferPlan } from "./logistics";
 import { round2 } from "./format";
 import { applyIncident, clearIncident } from "./incidents";
 
@@ -49,7 +49,34 @@ function handle(s: SieState, type: string, ref: string, token?: number): void {
   switch (type) {
     case "DAY_START": return dayStartEv(s);
     case "ACOPIO": return acopio(s);
-    case "CHANNEL_DEMAND": return channelDemand(s);
+    case "MILK_INSPECTION": {
+      const batch = s.milk.find((b) => b.id === ref);
+      if (batch?.quality === "inspeccion") { batch.quality = "conforme"; log(s, "INSPECCION_LECHE_CONFORME", "QMS", batch.id, "Control de leche cruda de 1 h: resultado académico conforme"); }
+      return;
+    }
+    case "TRANSFER_DEPART": {
+      const transfer = s.transfers.find((t) => t.id === ref);
+      const lot = s.lots.find((l) => l.id === transfer?.lotId);
+      const vehicle = s.vehicles.find((v) => v.id === transfer?.vehicleId);
+      if (!transfer || !lot || transfer.status !== "programado") return;
+      if (vehicle?.status !== "operativo") {
+        transfer.depart = Math.max(s.now + HOUR, vehicle?.until ?? s.now + DAY); transfer.arrive = transfer.depart + 2 * DAY;
+        schedule(s, transfer.depart, "TRANSFER_DEPART", ref); schedule(s, transfer.arrive, "TRANSFER_ARRIVE", ref); return;
+      }
+      transfer.status = "en_transito"; lot.zone = "Z-TRA";
+      log(s, "TRASLADO_DESPACHADO", "A5", ref, `${lot.id}: Arequipa → Huachipa en ${transfer.vehicleId}; plazo 2 días`);
+      return;
+    }
+    case "TRANSFER_ARRIVE": {
+      const transfer = s.transfers.find((t) => t.id === ref);
+      const lot = s.lots.find((l) => l.id === transfer?.lotId);
+      if (!transfer || !lot || transfer.status !== "en_transito" || transfer.arrive > s.now) return;
+      transfer.status = "recibido"; lot.zone = "Z-SEC";
+      budgetExecute(s, "TRA", transfer.cost, transfer.cost);
+      post(s, `Traslado ${ref}`, [{ account: "Gastos de distribución", debit: transfer.cost }, { account: "Caja y bancos", credit: transfer.cost }]);
+      log(s, "TRASLADO_RECIBIDO", "A4", ref, `${lot.qty} cajas recibidas en Huachipa; sin crear inventario adicional`);
+      return;
+    }
     case "OP_START": return opStart(s, ref, token);
     case "OP_END": return opEnd(s, ref, token);
     case "INSPECTION_DUE": {
@@ -61,6 +88,7 @@ function handle(s: SieState, type: string, ref: string, token?: number): void {
     case "MAT_INSPECTION": return matInspection(s, ref);
     case "PM_START": return pmStart(s, ref);
     case "PM_END": return pmEnd(s, ref);
+    case "PM_SANITARY_END": return pmSanitaryEnd(s, ref);
     case "REPAIR_DONE": {
       const ot = s.workOrders.find((w) => w.id === ref && w.token === token);
       if (!ot || ot.status !== "en_ejecucion") return;
@@ -115,27 +143,37 @@ function dayStartEv(s: SieState): void {
       log(s, "MANTENIMIENTO_POR_CONDICION", "PM", m.id, `Índice de condición ${Math.round(m.condition)} < 60: intervención programada a las 22:00`);
     }
   }
+  for (const sku of SKUS) {
+    const f = forecast(s, sku, today);
+    const qty = s.orders.filter((o) => dayStart(o.created) === today - DAY).reduce((a, o) => a + (o.lines.find((l) => l.sku === sku)?.qty ?? 0), 0);
+    s.demandHistory[sku].push({ day: today - DAY, qty, forecast: f });
+    if (s.demandHistory[sku].length > 120) s.demandHistory[sku].shift();
+  }
   planDay(s, today);
   schedule(s, today + DAY, "DAY_START", "");
 }
 
 function acopio(s: SieState): void {
   const day = dayStart(s.now);
-  const old = s.milk.filter((b) => s.now - b.received > 24 * HOUR);
+  const old = s.milk.filter((b) => s.now - b.received > 24 * HOUR && b.quality !== "rechazado");
   const lost = old.reduce((a, b) => a + b.liters, 0);
-  if (lost > 0) { s.milk = s.milk.filter((b) => !old.includes(b)); extraCost(s, "Abastecimiento", `Merma de leche cruda > 24 h (${Math.round(lost)} L)`, lost * 1.7, "PRO"); }
-  const todayOps = s.ops.filter((o) => o.day === day && ["planificada", "esperando"].includes(o.status));
-  const need = todayOps.reduce((a, o) => a + o.qty * PRODUCTS[o.sku].milkL, 0) - s.milk.reduce((a, b) => a + b.liters, 0);
+  if (lost > 0) { s.milk = s.milk.filter((b) => !old.includes(b) && b.quality !== "rechazado"); post(s, "Merma leche cruda > 24 h", [{ account: "Costo de no calidad", debit: round2(lost * 1.7) }, { account: "Inventario materiales", credit: round2(lost * 1.7) }]); }
+  const todayOps = s.ops.filter((o) => dayStart(o.start) === day && ["planificada", "esperando"].includes(o.status) && o.realCost === 0);
+  const need = todayOps.reduce((a, o) => a + o.qty * PRODUCTS[o.sku].milkL, 0) - s.milk.filter((b) => b.quality === "conforme" || b.quality === "inspeccion").reduce((a, b) => a + b.liters, 0);
   let left = Math.max(0, Math.ceil(need));
   let total = 0;
+  let tankerCapacity = TANKERS.reduce((a, t) => a + t.liters, 0);
   for (const c of ACOPIO) {
     if (left <= 0) break;
     const cut = s.acopioCut[c.id];
     const cap = cut && cut.until > s.now ? Math.min(c.cap, cut.liters) : c.cap;
-    const q = Math.min(cap, left);
+    const q = Math.min(cap, left, tankerCapacity);
     if (q <= 0) continue;
-    left -= q; total += q;
-    s.milk.push({ id: nextId(s, "LC"), liters: q, received: s.now + HOUR, center: c.id });
+    left -= q; total += q; tankerCapacity -= q;
+    const id = nextId(s, "LC");
+    s.milk.push({ id, liters: q, received: s.now, center: c.id, quality: "inspeccion" });
+    schedule(s, s.now + HOUR, "MILK_INSPECTION", id);
+    log(s, "INSPECCION_LECHE_INICIADA", "QMS", id, `${q} L recibidos: control de 1 h antes de fabricar`);
   }
   if (total > 0) {
     const cost = round2(total * 1.7);
@@ -143,59 +181,27 @@ function acopio(s: SieState): void {
     post(s, "Recepción de leche cruda", [{ account: "Inventario materiales", debit: cost }, { account: "Cuentas por pagar", credit: cost }]);
     budgetExecute(s, "PRO", cost);
   }
-  log(s, "ACOPIO_PROGRAMADO", "A3", "Leche cruda", `Recojo ${Math.round(total).toLocaleString("es-PE")} L para las OP del día (control rápido 1 h, resultado sintético conforme)`, { rule: "Recoger según necesidad productiva, no toda la capacidad" });
+  if (total > 0) log(s, "ACOPIO_PROGRAMADO", "A3", "Leche cruda", `Recojo ${Math.round(total).toLocaleString("es-PE")} L para las OP del día (control rápido 1 h, resultado sintético conforme)`, { rule: "Recoger según necesidad productiva, no toda la capacidad" });
   if (left > 0) {
     log(s, "SUMINISTRO_INSUFICIENTE", "A3", "Leche cruda", `Faltan ${Math.round(left)} L: se comunica la restricción a Planeamiento`);
     note("impact", `Faltan ${Math.round(left)} L de leche cruda`);
   }
-  schedule(s, at(day + DAY, 4), "ACOPIO", "");
-}
-
-function channelDemand(s: SieState): void {
-  const day = dayStart(s.now);
-  SKUS.forEach((sku, k) => {
-    const f = forecast(s, sku, day);
-    const i = Math.round(day / DAY);
-    const boost = s.demandBoost[sku];
-    const qty = Math.round(f * (1 + 0.07 * Math.sin(i * 1.3 + k * 1.9)) * (boost && boost.until > s.now ? boost.factor : 1));
-    let left = qty;
-    const lots = s.lots.filter((l) => l.sku === sku && l.quality === "liberado" && l.qty > 0).sort((a, b) => a.expiry - b.expiry);
-    for (const l of lots) {
-      if (left <= 0) break;
-      const free = l.qty - committedQty(l.commits);
-      const q = Math.min(free, left);
-      if (q <= 0) continue;
-      l.qty -= q; left -= q;
-    }
-    const sold = qty - left;
-    if (sold > 0) {
-      const p = PRODUCTS[sku];
-      const rev = round2(sold * p.listPrice * 0.97);
-      post(s, `Venta canal tradicional sintético ${p.short}`, [{ account: "Caja y bancos", debit: rev * 1.18 }, { account: "Ventas", credit: rev }, { account: "IGV por pagar", credit: rev * 0.18 }]);
-      post(s, `Costo de venta canal ${p.short}`, [{ account: "Costo de ventas", debit: sold * p.stdCost }, { account: "Inventario productos terminados", credit: sold * p.stdCost }]);
-    }
-    s.demandHistory[sku].push({ day, qty, forecast: f });
-    if (s.demandHistory[sku].length > 120) s.demandHistory[sku].shift();
-    if (left > 0) log(s, "STOCK_BAJO_OBJETIVO", "A4", sku, `Demanda de canal no atendida: ${left} cajas de ${PRODUCTS[sku].short}`, { next: "Evaluar reposición" });
-  });
-  log(s, "DEMANDA_CANAL_REGISTRADA", "A2", "", "Salida diaria sintética del canal tradicional registrada para el pronóstico");
-  schedule(s, at(day + DAY, 18), "CHANNEL_DEMAND", "");
+  if (!s.agenda.some((a) => a.type === "ACOPIO" && a.at === at(day + DAY, 4))) schedule(s, at(day + DAY, 4), "ACOPIO", "");
 }
 
 // ---------------- Production (MES) ----------------
-function milkAvailable(s: SieState): number { return s.milk.filter((b) => b.received <= s.now).reduce((a, b) => a + b.liters, 0); }
+function milkAvailable(s: SieState): number { return s.milk.filter((b) => b.received <= s.now && b.quality === "conforme").reduce((a, b) => a + b.liters, 0); }
 function consumeMilk(s: SieState, liters: number): void {
   let left = liters;
-  for (const b of [...s.milk].sort((a, c) => a.received - c.received)) { if (left <= 0) break; const q = Math.min(b.liters, left); b.liters -= q; left -= q; }
+  for (const b of [...s.milk].filter((b) => b.quality === "conforme").sort((a, c) => a.received - c.received)) { if (left <= 0) break; const q = Math.min(b.liters, left); b.liters -= q; left -= q; }
   s.milk = s.milk.filter((b) => b.liters > 0.5);
 }
 function retryLater(s: SieState, opId: string, reason: string): void {
   const op = s.ops.find((o) => o.id === opId);
   if (!op) return;
   op.status = "esperando"; op.reason = reason; op.token += 1;
-  const h = new Date(s.now - 5 * HOUR).getUTCHours();
-  const nextT = h < 20 && h >= 6 ? s.now + HOUR : at(dayStart(s.now) + (h >= 20 ? DAY : 0), 6);
-  op.start = nextT; op.end = nextT + op.remainingH * HOUR;
+  const nextT = productionStart(s, op.sku, op.qty - op.produced, s.now + HOUR, op.shift, op.id);
+  op.start = nextT; op.end = nextT + op.remainingH * HOUR; op.day = dayStart(nextT);
   schedule(s, nextT, "OP_START", op.id, op.token);
 }
 function opStart(s: SieState, id: string, token?: number): void {
@@ -207,15 +213,13 @@ function opStart(s: SieState, id: string, token?: number): void {
   if (s.ops.some((o) => o.sku === op.sku && o.status === "en_ejecucion" && o.id !== op.id)) return retryLater(s, op.id, "Línea ocupada por otra OP");
   if (crewAvailable(s, op.sku, s.now) < p.crew) return retryLater(s, op.id, `Personal insuficiente en ${p.short} (${crewAvailable(s, op.sku, s.now)}/${p.crew})`);
   const h = new Date(s.now - 5 * HOUR).getUTCHours();
-  if (h < 6 || h >= 21) return retryLater(s, op.id, "Fuera de turno productivo");
+  if (h < (op.shift === 0 ? 6 : 14) || s.now + op.remainingH * HOUR > at(dayStart(s.now), op.shift === 0 ? 13 : 21)) return retryLater(s, op.id, "Fuera de turno productivo");
   if (op.produced === 0 && op.realCost === 0) {
     const milkNeed = op.qty * p.milkL;
     const shortMats = MATERIALS.filter((m) => m.id !== "MAT-LECHE" && (m.per[op.sku] ?? 0) > 0 && (s.materials.find((x) => x.id === m.id)?.qty ?? 0) < (m.per[op.sku] ?? 0) * op.qty);
     if (milkAvailable(s) < milkNeed * 0.999) {
       log(s, "NECESIDAD_MATERIAL_DETECTADA", "A2", op.id, `Leche cruda insuficiente (${Math.round(milkAvailable(s))} / ${Math.round(milkNeed)} L)`);
-      const extra = Math.ceil(milkNeed - milkAvailable(s));
-      const c = ACOPIO[3];
-      if (c) { s.milk.push({ id: nextId(s, "LC"), liters: Math.min(c.cap, extra), received: s.now + 3 * HOUR, center: c.id }); log(s, "ACOPIO_URGENTE", "A3", c.id, `Recojo de respaldo de ${Math.min(c.cap, extra)} L (llega en 3 h)`); note("sol", "Acopio de respaldo ACO-04"); }
+      acopio(s);
       return retryLater(s, op.id, "Esperando leche cruda");
     }
     if (shortMats.length) {
@@ -315,20 +319,32 @@ function pmStart(s: SieState, machineId: string): void {
   const kind = m.condition < 60 ? "condicion" : "preventivo";
   const ot = { id: nextId(s, "OT"), machineId, kind: kind as "preventivo" | "condicion", start: s.now, estEnd: s.now + mm.pmHours * HOUR, status: "en_ejecucion" as const, cost: round2(mm.pmHours * 35 * 2 + 150), sanitaryMin: 0, note: "Registro simulado del técnico de turno", token: 1 };
   s.workOrders.push(ot);
-  m.status = "mantenimiento"; m.otId = ot.id;
+  m.status = "mantenimiento"; m.otId = ot.id; m.availableAgain = ot.estEnd + 0.5 * HOUR;
+  interruptOps(s, m.id);
+  refreshCalendars(s);
   schedule(s, ot.estEnd, "PM_END", ot.id);
-  log(s, "OT_GENERADA", "PM", ot.id, `${kind === "preventivo" ? "Preventivo" : "Por condición"} ${machineId} (${mm.pmHours} h, fuera de turno)`);
+  log(s, "OT_GENERADA", "PM", ot.id, `${kind === "preventivo" ? "Preventivo" : "Por condición"} ${machineId} (${mm.pmHours} h + control sanitario 30 min)`);
 }
 function pmEnd(s: SieState, otId: string): void {
   const ot = s.workOrders.find((w) => w.id === otId);
   if (!ot || ot.status !== "en_ejecucion") return;
+  ot.status = "esperando_sanitaria"; ot.sanitaryMin = 30;
+  const m = s.machines.find((x) => x.id === ot.machineId);
+  if (m) m.status = "esperando_sanitaria";
+  schedule(s, s.now + 0.5 * HOUR, "PM_SANITARY_END", ot.id);
+  log(s, "CONTROL_SANITARIO_INICIADO", "QMS", ot.id, "Revisión rutinaria pospreventivo: 30 min; equipo aún bloqueado");
+}
+function pmSanitaryEnd(s: SieState, otId: string): void {
+  const ot = s.workOrders.find((w) => w.id === otId);
+  if (!ot || ot.status !== "esperando_sanitaria" || ot.kind === "correctivo") return;
   ot.status = "cerrada";
   const m = s.machines.find((x) => x.id === ot.machineId);
   const mm = MACHINES.find((x) => x.id === ot.machineId);
-  if (m && mm) { m.status = "operativa"; m.condition = 98; m.otId = null; m.nextPm = dayStart(s.now) + mm.pmDays * DAY; schedule(s, at(m.nextPm, 22), "PM_START", m.id); }
+  if (m && mm) { m.status = "operativa"; m.condition = 98; m.otId = null; m.availableAgain = null; m.nextPm = at(dayStart(s.now) + mm.pmDays * DAY, 22); schedule(s, m.nextPm, "PM_START", m.id); }
   budgetExecute(s, "MAN", ot.cost);
   post(s, `Mantenimiento ${ot.id}`, [{ account: "Gastos de mantenimiento", debit: ot.cost }, { account: "Caja y bancos", credit: ot.cost }]);
-  log(s, "EQUIPO_HABILITADO", "PM", ot.machineId, `Mantenimiento ${ot.kind} cerrado (registro simulado identificado)`);
+  log(s, "EQUIPO_HABILITADO", "PM", ot.machineId, "Preventivo y control sanitario rutinario conformes (registro académico)");
+  refreshCalendars(s);
 }
 
 // ---------------- WMS / TMS execution ----------------
@@ -341,11 +357,11 @@ function ensurePhysical(s: SieState, d: Delivery): boolean {
   const picks: Delivery["picks"] = [];
   for (const line of d.lines) {
     let need = line.qty;
-    const mine = s.lots.filter((l) => l.sku === line.sku && l.quality === "liberado" && lifeOk(l, d.date) && l.commits.some((c) => c.deliveryId === d.id)).sort((a, b) => a.expiry - b.expiry);
+    const mine = s.lots.filter((l) => l.sku === line.sku && l.quality === "liberado" && l.zone !== "Z-AQP" && l.zone !== "Z-TRA" && lifeOk(l, d.date) && l.commits.some((c) => c.deliveryId === d.id)).sort((a, b) => a.expiry - b.expiry);
     for (const l of mine) { const c = l.commits.filter((x) => x.deliveryId === d.id).reduce((a, x) => a + x.qty, 0); const q = Math.min(c, need, l.qty); if (q > 0) { picks.push({ lotId: l.id, sku: line.sku, qty: q }); need -= q; } }
     if (need > 0) {
       // Swap: free released stock replaces commitments that are not yet released.
-      for (const l of s.lots.filter((x) => x.sku === line.sku && x.quality === "liberado" && lifeOk(x, d.date)).sort((a, b) => a.expiry - b.expiry)) {
+      for (const l of s.lots.filter((x) => x.sku === line.sku && x.quality === "liberado" && x.zone !== "Z-AQP" && x.zone !== "Z-TRA" && lifeOk(x, d.date)).sort((a, b) => a.expiry - b.expiry)) {
         if (need <= 0) break;
         const free = l.qty - committedQty(l.commits);
         const q = Math.min(free, need);
@@ -474,7 +490,7 @@ function coverage(s: SieState, d: Delivery, sku: Sku): number {
   const cutoff = d.pickStart ?? at(d.date, 4);
   let ok = 0;
   for (const l of s.lots) for (const c of l.commits) if (c.deliveryId === d.id && l.sku === sku) {
-    if (l.quality === "liberado" || ((l.quality === "inspeccion" || l.quality === "lista_decision") && l.releaseDue <= cutoff)) ok += Math.min(c.qty, l.qty);
+    if ((l.quality === "liberado" && ((l.zone !== "Z-AQP" && l.zone !== "Z-TRA") || (s.transfers.find((t) => t.lotId === l.id)?.arrive ?? Infinity) <= cutoff)) || ((l.quality === "inspeccion" || l.quality === "lista_decision") && l.releaseDue <= cutoff)) ok += Math.min(c.qty, l.qty);
   }
   for (const o of s.ops) for (const c of o.commits) if (c.deliveryId === d.id && o.sku === sku) {
     if (["planificada", "liberada", "en_ejecucion", "esperando"].includes(o.status) && o.end + PRODUCTS[sku].inspectionH * HOUR <= cutoff && dayStart(o.end) < d.date) ok += c.qty;
@@ -488,11 +504,25 @@ function dropCommits(s: SieState, d: Delivery, sku: Sku): void {
 }
 export function commitChunk(s: SieState, d: Delivery, c: { kind: string; ref: string; sku: Sku; qty: number; slot?: { day: number; shift: 0 | 1 } }): void {
   const cm = { orderId: d.orderId, deliveryId: d.id, qty: c.qty };
-  if (c.kind === "lote") s.lots.find((l) => l.id === c.ref)?.commits.push(cm);
+  if (c.kind === "lote") {
+    const lot = s.lots.find((l) => l.id === c.ref);
+    if (!lot) return;
+    lot.commits.push(cm);
+    if (lot.zone === "Z-AQP" && !s.transfers.some((t) => t.lotId === lot.id && t.status !== "recibido")) {
+      const plan = transferPlan(s, lot);
+      if (!plan) throw new Error("Sin capacidad logística para trasladar desde Arequipa");
+      const transfer = { id: nextId(s, "TR"), lotId: lot.id, ...plan, status: "programado" as const };
+      s.transfers.push(transfer); budgetCommit(s, "TRA", transfer.cost);
+      schedule(s, transfer.depart, "TRANSFER_DEPART", transfer.id); schedule(s, transfer.arrive, "TRANSFER_ARRIVE", transfer.id);
+      log(s, "TRASLADO_PROGRAMADO", "A5", transfer.id, `${lot.id}: vehículo ${plan.vehicleId}, recepción en 2 días desde salida`);
+    }
+  }
   else if (c.kind === "op") s.ops.find((o) => o.id === c.ref)?.commits.push(cm);
   else if (c.kind === "ctp" && c.slot) { const op = createOp(s, c.sku, c.slot.day, c.slot.shift, c.qty / 0.99 + 1, "ctp", `Capacidad adicional para ${d.orderId}`); op.commits.push({ ...cm, qty: Math.min(c.qty, op.expectedGood) }); }
 }
 export function orchestrate(s: SieState): void {
+  runMrp(s);
+  refreshCalendars(s);
   for (const d of s.deliveries) {
     if (d.prep !== "pendiente" || d.transport !== "planificado" || d.proposal) continue;
     let resolved = true;

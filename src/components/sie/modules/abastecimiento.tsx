@@ -38,12 +38,12 @@ export function Abastecimiento() {
         </Table>
       </Section>
       <div className="grid2">
-        <Section title="Centros de acopio">
+        <Section collapsed title="Centros de acopio">
           <Table head={["Centro", "Capacidad", "Recojo", "Restricción"]}>
             {ACOPIO.map((c) => { const cut = v.acopioCut[c.id]; return <tr key={c.id}><td>{c.id} {c.name}</td><td>{num(c.cap)} L</td><td>{String(c.hour).padStart(2, "0")}:00</td><td>{cut && cut.until > v.now ? `Máx ${num(cut.liters)} L hasta ${fTime(cut.until)}` : "—"}</td></tr>; })}
           </Table>
         </Section>
-        <Section title="Proveedores homologados">
+        <Section collapsed title="Proveedores homologados">
           <Table head={["Código", "Proveedor", "Familia", "Condición"]}>
             {SUPPLIERS.map((s) => <tr key={s.id}><td>{s.id}</td><td>{s.name}</td><td>{s.family}</td><td>{s.primary ? "Principal" : "Alternativo +10 %"}</td></tr>)}
           </Table>

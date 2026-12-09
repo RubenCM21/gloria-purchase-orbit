@@ -16,20 +16,20 @@ export function Almacenes() {
     <div>
       <Heading icon="◫" title="Almacenes e Inventarios · A4 WMS" sub="Inventario físico, apto, reservado y libre; ubicaciones y preparación" />
       <Section title="Inventario por producto (cajas)">
-        <Table head={["Producto", "Físico", "En inspección", "Apto (liberado)", "Reservado", "Libre", "Bloqueado"]}>
+        <Table head={["Producto", "Físico", "En inspección", "Apto (liberado)", "Reservado", "Libre Huachipa", "Arequipa / traslado", "Bloqueado"]}>
           {SKUS.map((k) => {
             const ls = v.lots.filter((l) => l.sku === k);
             const phys = ls.filter((l) => l.quality !== "rechazado").reduce((a, l) => a + l.qty, 0);
             const insp = ls.filter((l) => l.quality === "inspeccion" || l.quality === "lista_decision").reduce((a, l) => a + l.qty, 0);
             const apt = ls.filter((l) => l.quality === "liberado" && lifeOk(l, now)).reduce((a, l) => a + l.qty, 0);
             const res = ls.filter((l) => l.quality === "liberado").reduce((a, l) => a + l.commits.reduce((b, c) => b + c.qty, 0), 0);
-            const free = ls.filter((l) => l.quality === "liberado").reduce((a, l) => a + lotFree(l), 0);
+            const free = ls.filter((l) => l.quality === "liberado" && l.zone !== "Z-AQP" && l.zone !== "Z-TRA").reduce((a, l) => a + lotFree(l), 0);
             const blk = ls.filter((l) => l.quality === "rechazado" || l.quality === "retenido").reduce((a, l) => a + l.qty, 0);
-            return <tr key={k}><td>{PRODUCTS[k].name}</td><td>{phys}</td><td>{insp}</td><td>{apt}</td><td>{res}</td><td><b>{free}</b></td><td>{blk}</td></tr>;
+            return <tr key={k}><td>{PRODUCTS[k].name}</td><td>{phys}</td><td>{insp}</td><td>{apt}</td><td>{res}</td><td><b>{free}</b></td><td>{ls.filter((l) => l.zone === "Z-AQP" || l.zone === "Z-TRA").reduce((a, l) => a + l.qty, 0)}</td><td>{blk}</td></tr>;
           })}
         </Table>
       </Section>
-      <Section title="Ocupación por zona (pallets)">
+      <Section collapsed title="Ocupación por zona (pallets)">
         <div className="agent-grid">
           {ZONES.map((z) => { const used = v.lots.filter((l) => l.zone === z.id && l.qty > 0).reduce((a, l) => a + Math.ceil(l.qty / PRODUCTS[l.sku].perPallet), 0); return <div key={z.id} className="card panel" style={{ padding: 12 }}><div className="small"><b>{z.id}</b> {z.name}</div><div className="row" style={{ marginTop: 6 }}><Bar value={(used / z.cap) * 100} /><span className="small">{used}/{z.cap}</span></div></div>; })}
         </div>

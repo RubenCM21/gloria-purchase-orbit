@@ -28,13 +28,15 @@ export interface WorkOrder {
   id: string; machineId: string; kind: "preventivo" | "correctivo" | "condicion"; severity?: Severity;
   start: number; estEnd: number; status: "programada" | "en_ejecucion" | "esperando_acreditacion" | "esperando_sanitaria" | "cerrada";
   cost: number; incidentId?: string; sanitaryMin: number; note: string; token: number;
+  sanitaryDue?: number;
 }
 
 export interface MaterialStock { id: string; qty: number; inInspection: number }
-export interface MilkBatch { id: string; liters: number; received: number; center: string }
+export interface MilkBatch { id: string; liters: number; received: number; center: string; quality: "inspeccion" | "conforme" | "retenido" | "rechazado" }
+export interface Transfer { id: string; lotId: string; vehicleId: string; depart: number; arrive: number; status: "programado" | "en_transito" | "recibido"; cost: number }
 export interface PurchaseOrder {
   id: string; materialId: string; supplierId: string; qty: number; price: number; total: number;
-  created: number; eta: number; status: "esperando_decision" | "emitida" | "recibida" | "en_inspeccion" | "conforme" | "rechazada";
+  created: number; eta: number; status: "esperando_decision" | "emitida" | "recibida" | "en_inspeccion" | "retenida" | "conforme" | "rechazada";
   reason: string; token: number;
 }
 
@@ -135,6 +137,7 @@ export interface SieState {
   schema: 6; seq: number; now: number;
   clock: { simAt: number; realAt: number; speed: number; running: boolean };
   aiDown: boolean;
+  transfers: Transfer[];
   lots: Lot[]; ops: Op[]; machines: Machine[]; workOrders: WorkOrder[];
   crewsOut: { crew: string; qty: number; until: number; incidentId: string }[];
   materials: MaterialStock[]; milk: MilkBatch[]; purchases: PurchaseOrder[];

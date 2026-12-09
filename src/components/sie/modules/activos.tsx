@@ -36,12 +36,12 @@ export function Activos() {
           ))}
         </Table>
       </Section>
-      <Section title="Máquinas y recursos">
+      <Section collapsed title="Máquinas y recursos">
         <Table head={["Código", "Equipo", "Capacidad", "Estado", "Condición", "Horas", "Próximo preventivo"]}>
           {v.machines.map((m) => { const mm = MACHINES.find((x) => x.id === m.id); return <tr key={m.id}><td>{m.id}</td><td>{mm?.name}</td><td>{mm?.capacity}</td><td><St v={m.status} /></td><td style={{ width: 130 }}><div className="row"><Bar value={m.condition} /><span className="small">{Math.round(m.condition)}</span></div></td><td>{num(m.hours)}</td><td>{fDate(m.nextPm)}</td></tr>; })}
         </Table>
       </Section>
-      <Section title="Recursos de respaldo">
+      <Section collapsed title="Recursos de respaldo">
         <Table head={["Proveedor", "Cobertura", "Movilización", "Tarifa"]}>
           {EXTERNAL.map((e) => <tr key={e.id}><td>{e.id}</td><td>{e.cover}</td><td>{e.mobH} h</td><td>{e.rate}</td></tr>)}
         </Table>

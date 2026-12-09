@@ -14,7 +14,8 @@ export function Heading({ icon, title, sub, right }: { icon: string; title: stri
 export function Kpi({ k, v, s }: { k: string; v: ReactNode; s?: ReactNode }) {
   return <div className="card kpi"><div className="k">{k}</div><div className="v">{v}</div>{s ? <div className="s">{s}</div> : null}</div>;
 }
-export function Section({ title, children, right }: { title: string; children: ReactNode; right?: ReactNode }) {
+export function Section({ title, children, right, collapsed = false }: { title: string; children: ReactNode; right?: ReactNode; collapsed?: boolean }) {
+  if (collapsed) return <details><summary className="section-title">{title}</summary>{children}</details>;
   return (
     <div>
       <div className="section-title" style={{ justifyContent: "space-between" }}><span>{title}</span>{right}</div>

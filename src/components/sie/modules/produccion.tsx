@@ -29,7 +29,7 @@ export function Produccion() {
           })}
         </Table>
       </Section>
-      <Section title="Terminadas recientes">
+      <Section collapsed title="Terminadas recientes">
         <Table head={["OP", "Producto", "Fin", "Conformes previstas", "Merma", "Costo estándar", "Costo real", "Lote"]}>
           {done.map((o) => <tr key={o.id}><td>{o.id}</td><td>{PRODUCTS[o.sku].short}</td><td>{fDate(o.end).slice(0, 9)} {fTime(o.end)}</td><td>{o.expectedGood}</td><td>{o.scrap}</td><td>{soles(o.stdCost)}</td><td>{soles(o.realCost)}</td><td>{o.lotId}</td></tr>)}
         </Table>

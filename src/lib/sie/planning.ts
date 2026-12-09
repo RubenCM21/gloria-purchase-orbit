@@ -1,9 +1,10 @@
 // A2 Planeamiento: forecast, ATP / CTP, OP generation and MRP (spec 14, 16.7).
-import { CREWS, MATERIALS, PRODUCTS, SHIFTS, SHIFT_EFFECTIVE_H, SKUS, type Sku, EXTERNAL } from "./master";
+import { CREWS, MATERIALS, PRODUCTS, SHIFTS, SHIFT_EFFECTIVE_H, SKUS, type Sku, EXTERNAL, MACHINES, LABOR } from "./master";
 import type { Commit, Lot, Op, SieState } from "./types";
 import { DAY, HOUR, at, dayStart, weekday } from "./time";
 import { log, nextId, schedule, budgetCommit, budgetAvailable } from "./core";
 import { round2 } from "./format";
+import { transferPlan } from "./logistics";
 
 export const YIELD = 0.99;
 export const shiftCap = (sku: Sku) => PRODUCTS[sku].rate * SHIFT_EFFECTIVE_H;
@@ -45,8 +46,8 @@ export function lineBusy(s: SieState, sku: Sku, day: number, shift: 0 | 1): bool
 
 export function createOp(s: SieState, sku: Sku, day: number, shift: 0 | 1, qty: number, origin: Op["origin"], reason: string): Op {
   const p = PRODUCTS[sku];
-  const q = Math.max(p.minLot, Math.min(shiftCap(sku), Math.round(qty)));
-  const start = at(day, SHIFTS[shift]);
+  const q = Math.max(p.minLot, Math.min(shiftCap(sku), sku === "PRD-002" ? Math.ceil(qty / 30) * 30 : Math.ceil(qty)));
+  const start = productionStart(s, sku, q, at(day, SHIFTS[shift]), shift);
   const dur = (q / p.rate) * HOUR;
   const op: Op = {
     id: nextId(s, "OP"), sku, qty: q, expectedGood: Math.floor(q * YIELD), produced: 0, status: "planificada",
@@ -61,58 +62,105 @@ export function createOp(s: SieState, sku: Sku, day: number, shift: 0 | 1, qty: 
 
 /** Inventory position used by replenishment: physical non-blocked stock + pending OP output, net of commitments. */
 function position(s: SieState, sku: Sku): number {
-  const lots = s.lots.filter((l) => l.sku === sku && (l.quality === "liberado" || l.quality === "inspeccion" || l.quality === "lista_decision"));
+  const lots = s.lots.filter((l) => l.sku === sku && lifeOk(l, s.now + 2 * DAY) && (l.quality === "liberado" || l.quality === "inspeccion" || l.quality === "lista_decision"));
   const stock = lots.reduce((a, l) => a + lotFree(l), 0);
   const ops = s.ops.filter((o) => o.sku === sku && !["terminada", "cancelada"].includes(o.status)).reduce((a, o) => a + opFree(o), 0);
   return stock + ops;
 }
 
-/** Daily planning run: forecast, net requirements and OPs within the firm 48 h horizon. */
+/** Find a full production slot, respecting staff, planned maintenance and technical/sanitary recovery. */
+export function productionStart(s: SieState, sku: Sku, qty: number, earliest: number, shift: 0 | 1, except?: string): number {
+  const p = PRODUCTS[sku];
+  const duration = qty / p.rate * HOUR;
+  let t = earliest;
+  for (let attempt = 0; attempt < 100; attempt++) {
+    const day = dayStart(t);
+    t = Math.max(t, at(day, SHIFTS[shift]));
+    if (t + duration > at(day, SHIFTS[shift] + SHIFT_EFFECTIVE_H)) { t = at(day + DAY, SHIFTS[shift]); continue; }
+    if (crewAvailable(s, sku, t) < p.crew || (shift === 1 && budgetAvailable(s, "PRO") < duration / HOUR * LABOR.extraHour * p.crew)) { t = at(day + DAY, SHIFTS[shift]); continue; }
+    let blockedUntil = t;
+    for (const mid of p.machines) {
+      const m = s.machines.find((x) => x.id === mid);
+      const mm = MACHINES.find((x) => x.id === mid);
+      if (!m || !mm) continue;
+      if (m.status !== "operativa") blockedUntil = Math.max(blockedUntil, m.availableAgain && m.availableAgain > t ? m.availableAgain + 90 / 60 * HOUR : s.now + DAY);
+      const pmEnd = m.nextPm + mm.pmHours * HOUR + 0.5 * HOUR;
+      if (m.nextPm < t + duration && pmEnd > t) blockedUntil = Math.max(blockedUntil, pmEnd);
+    }
+    for (const o of s.ops) if (o.id !== except && o.sku === sku && !["cancelada", "terminada"].includes(o.status) && o.start < t + duration && o.end > t) blockedUntil = Math.max(blockedUntil, o.end);
+    if (blockedUntil === t) return t;
+    t = blockedUntil;
+  }
+  return t;
+}
+
+/** Allocate material receipts chronologically before advertising OP completion dates. */
+export function refreshCalendars(s: SieState): void {
+  const available = new Map(MATERIALS.filter((m) => m.id !== "MAT-LECHE").map((m) => [m.id, s.materials.find((x) => x.id === m.id)?.qty ?? 0]));
+  const receipts = s.purchases.filter((p) => ["emitida", "en_inspeccion"].includes(p.status)).map((p) => ({ ...p, used: false })).sort((a, b) => a.eta - b.eta);
+  const ops = s.ops.filter((o) => ["planificada", "esperando", "interrumpida"].includes(o.status)).sort((a, b) => a.start - b.start);
+  for (const o of ops) {
+    let earliest = Math.max(o.start, s.now);
+    if (o.realCost === 0) for (const m of MATERIALS.filter((x) => x.id !== "MAT-LECHE")) {
+      const need = (m.per[o.sku] ?? 0) * o.qty;
+      let free = available.get(m.id) ?? 0;
+      for (const receipt of receipts) if (!receipt.used && receipt.materialId === m.id && free < need) {
+        free += receipt.qty; receipt.used = true;
+        earliest = Math.max(earliest, receipt.eta + 2 * HOUR);
+      }
+      available.set(m.id, free - need);
+    }
+    const start = productionStart(s, o.sku, o.qty - o.produced, earliest, o.shift, o.id);
+    const end = start + o.remainingH * HOUR;
+    if (start !== o.start || end !== o.end) {
+      o.start = start; o.end = end; o.day = dayStart(start); o.token += 1;
+      s.agenda = s.agenda.filter((a) => !(a.ref === o.id && a.type === "OP_START"));
+      schedule(s, start, "OP_START", o.id, o.token);
+    }
+  }
+}
+
+/** Forecast is a planning signal, never a sale or a physical stock movement. */
 export function planDay(s: SieState, day: number): void {
   for (const sku of SKUS) {
     const p = PRODUCTS[sku];
-    const coverDays = Math.ceil(p.inspectionH / 24) + 2;
-    let demand = 0;
-    for (let i = 0; i < coverDays; i++) demand += forecast(s, sku, day + i * DAY);
-    const target = demand + p.safety;
-    for (const d of [day, day + DAY]) {
-      // Firm horizon: a day that already has OPs for this SKU is not re-planned.
-      if (s.ops.some((o) => o.sku === sku && o.day === d && o.status !== "cancelada" && o.origin === "plan")) continue;
-      let need = target - position(s, sku);
-      for (const shift of [0, 1] as const) {
-        const start = at(d, SHIFTS[shift]);
-        if (need < p.minLot || start <= s.now + HOUR || lineBusy(s, sku, d, shift)) continue;
-        const q = Math.min(shiftCap(sku), need);
-        createOp(s, sku, d, shift, q, "plan", `Necesidad neta = ${Math.round(target)} objetivo − ${Math.round(target - need)} posición proyectada`);
-        need -= q;
-      }
+    const boost = s.demandBoost[sku];
+    const target = Math.max(p.safety, Math.ceil(p.target * (boost && boost.until > s.now ? boost.factor : 1)));
+    const need = target - position(s, sku);
+    if (need < p.minLot) continue;
+    for (const shift of [0, 1] as const) {
+      const d = day + DAY;
+      const start = at(d, SHIFTS[shift]);
+      if (lineBusy(s, sku, d, shift) || crewAvailable(s, sku, start) < p.crew) continue;
+      if (shift === 1 && budgetAvailable(s, "PRO") < p.minLot * p.stdCost) continue;
+      createOp(s, sku, d, shift, Math.min(shiftCap(sku), need), "plan", `Necesidad neta: objetivo ${target} − suministro libre ${position(s, sku)}`);
+      break;
     }
   }
   runMrp(s);
+  refreshCalendars(s);
 }
 
-/** MRP for non-perishable materials (milk is handled by daily acopio). */
+/** Only buy for actual scheduled OP needs; statistical demand does not trigger daily purchases. */
 export function runMrp(s: SieState): void {
-  const horizon = s.now + 8 * DAY;
   for (const m of MATERIALS) {
     if (m.id === "MAT-LECHE") continue;
     const stock = s.materials.find((x) => x.id === m.id);
     if (!stock) continue;
     const open = s.purchases.filter((p) => p.materialId === m.id && ["emitida", "esperando_decision", "recibida", "en_inspeccion"].includes(p.status)).reduce((a, p) => a + p.qty, 0);
-    const req = s.ops.filter((o) => ["planificada", "liberada", "esperando"].includes(o.status) && o.start < horizon).reduce((a, o) => a + o.qty * (m.per[o.sku] ?? 0), 0);
-    const fcast = SKUS.reduce((a, sku) => a + (m.per[sku] ?? 0) * PRODUCTS[sku].dailyDemand * (m.leadDays + 1), 0);
-    const projected = stock.qty + stock.inInspection + open - Math.max(req, fcast);
-    if (projected >= m.safety) continue;
-    const deficit = m.safety - projected;
+    const ops = s.ops.filter((o) => ["planificada", "liberada", "esperando", "interrumpida"].includes(o.status) && o.realCost === 0 && (m.per[o.sku] ?? 0) > 0);
+    const req = ops.reduce((a, o) => a + o.qty * (m.per[o.sku] ?? 0), 0);
+    if (req <= stock.qty + stock.inInspection + open) continue;
+    const deficit = req + m.safety - stock.qty - stock.inInspection - open;
     const qty = Math.ceil(deficit / m.minLot) * m.minLot;
-    createPurchase(s, m.id, qty, false, `Proyección ${Math.round(projected)} < stock de seguridad ${m.safety}`);
+    const firstNeed = Math.min(...ops.map((o) => o.start));
+    createPurchase(s, m.id, qty, firstNeed < s.now + m.leadDays * DAY, `MRP: ${req} requeridas por OP − ${stock.qty + open} disponibles`);
   }
 }
 export function createPurchase(s: SieState, materialId: string, qty: number, urgent: boolean, reason: string): void {
   const m = MATERIALS.find((x) => x.id === materialId);
   if (!m) return;
-  const family = materialId.includes("EMB") || materialId === "MAT-ETQ" ? "Embalaje e identificación" : "Envases y tapas";
-  const supplierId = urgent ? (family === "Envases y tapas" ? "PRV-02" : "PRV-04") : family === "Envases y tapas" ? "PRV-01" : "PRV-03";
+  const supplierId = urgent ? "PRV-02" : "PRV-01";
   const surcharge = urgent ? 1.1 : 1;
   const lead = (urgent ? Math.max(1, m.leadDays - 1) : m.leadDays) + (s.supplierDelay[supplierId] ?? 0);
   const price = round2(m.price * surcharge);
@@ -148,25 +196,30 @@ export function lifeOk(l: Lot, deliveryDay: number): boolean {
 export function supply(s: SieState, sku: Sku, deliveryDay: number, opts: { ctp?: boolean; ignore?: Set<string> } = {}): Chunk[] {
   const out: Chunk[] = [];
   const released = s.lots.filter((l) => l.sku === sku && l.quality === "liberado" && lifeOk(l, deliveryDay)).sort((a, b) => a.expiry - b.expiry);
-  for (const l of released) { const f = lotFree(l); if (f > 0) out.push({ kind: "lote", ref: l.id, sku, qty: f, availableAt: s.now, mfgDay: dayStart(l.mfg), label: `Stock liberado ${l.id}` }); }
+  for (const l of released) {
+    const f = lotFree(l);
+    const remote = l.zone === "Z-AQP" || l.zone === "Z-TRA";
+    const transfer = remote ? transferPlan(s, l) : null;
+    if (f > 0 && (!remote || transfer)) out.push({ kind: "lote", ref: l.id, sku, qty: f, availableAt: remote ? transfer?.arrive ?? Infinity : s.now, mfgDay: dayStart(l.mfg), label: remote ? `Traslado Arequipa ${l.id} (2 días y vehículo compatible)` : `Stock liberado ${l.id}` });
+  }
   const insp = s.lots.filter((l) => l.sku === sku && (l.quality === "inspeccion" || l.quality === "lista_decision") && lifeOk(l, deliveryDay)).sort((a, b) => a.releaseDue - b.releaseDue);
   for (const l of insp) { const f = lotFree(l); if (f > 0) out.push({ kind: "lote", ref: l.id, sku, qty: f, availableAt: Math.max(l.releaseDue, s.now + 2 * HOUR), mfgDay: dayStart(l.mfg), label: `Lote en inspección ${l.id}` }); }
   const ops = s.ops.filter((o) => o.sku === sku && ["planificada", "liberada", "en_ejecucion", "esperando"].includes(o.status)).sort((a, b) => a.end - b.end);
   for (const o of ops) { const f = opFree(o); if (f > 0) out.push({ kind: "op", ref: o.id, sku, qty: f, availableAt: o.end + PRODUCTS[sku].inspectionH * HOUR, mfgDay: dayStart(o.end), label: `Producción futura ${o.id}` }); }
+  out.sort((a, b) => a.availableAt - b.availableAt || a.mfgDay - b.mfgDay);
   if (opts.ctp) {
     const p = PRODUCTS[sku];
     let cur = dayStart(s.now);
     for (let i = 0; i < 21; i++, cur += DAY) {
       for (const shift of [0, 1] as const) {
-        const start = at(cur, SHIFTS[shift]);
-        if (start <= s.now + 2 * HOUR || lineBusy(s, sku, cur, shift) || crewAvailable(s, sku, start) < p.crew) continue;
+        const start = productionStart(s, sku, shiftCap(sku), at(cur, SHIFTS[shift]), shift);
+        if (dayStart(start) !== cur || (shift === 1 && budgetAvailable(s, "PRO") < shiftCap(sku) * p.stdCost) || start <= s.now + 2 * HOUR || lineBusy(s, sku, cur, shift) || crewAvailable(s, sku, start) < p.crew) continue;
         if (!lineMachinesUp(s, sku).ok && start < s.now + DAY) continue;
         const q = Math.floor(shiftCap(sku) * YIELD);
         const end = start + (shiftCap(sku) / p.rate) * HOUR;
         out.push({ kind: "ctp", ref: `${cur}:${shift}`, sku, qty: q, availableAt: end + p.inspectionH * HOUR, mfgDay: cur, label: `Capacidad adicional (nueva OP ${shift === 0 ? "turno base" : "turno adicional"})`, slot: { day: cur, shift } });
       }
     }
-    out.sort((a, b) => a.availableAt - b.availableAt);
   }
   return out;
 }

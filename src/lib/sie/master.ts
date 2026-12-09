@@ -19,6 +19,7 @@ export interface Product {
   perPallet: number;
   dailyDemand: number;
   safety: number;
+  target: number;
   rate: number; // effective boxes/h (bottleneck)
   minLot: number;
   inspectionH: number;
@@ -32,21 +33,21 @@ export const PRODUCTS: Record<Sku, Product> = {
   "PRD-001": {
     sku: "PRD-001", name: "Leche UHT entera", short: "UHT", unit: "1 L", pack: "Caja de 12 unidades",
     listPrice: 60, stdCost: 45, minMargin: 0.15, kg: 13, m3: 0.018, shelfDays: 180, minLifePct: 0.5,
-    cold: false, perPallet: 60, dailyDemand: 600, safety: 300, rate: 150, minLot: 150, inspectionH: 7 * 24,
+    cold: false, perPallet: 60, dailyDemand: 30, safety: 30, target: 120, rate: 60, minLot: 30, inspectionH: 7 * 24,
     crew: 5, machines: ["M-01", "M-02", "M-03", "M-04", "M-05", "M-06", "M-16", "M-17"], milkL: 12.4,
     image: "uht",
   },
   "PRD-002": {
     sku: "PRD-002", name: "Leche evaporada entera", short: "Evaporada", unit: "400 g", pack: "Caja de 48 unidades",
     listPrice: 168, stdCost: 128, minMargin: 0.15, kg: 22, m3: 0.026, shelfDays: 270, minLifePct: 0.5,
-    cold: false, perPallet: 48, dailyDemand: 900, safety: 450, rate: 300, minLot: 300, inspectionH: 15 * 24,
+    cold: false, perPallet: 48, dailyDemand: 18, safety: 30, target: 100, rate: 90, minLot: 30, inspectionH: 15 * 24,
     crew: 6, machines: ["M-01", "M-02", "M-07", "M-08", "M-09", "M-10", "M-11", "M-16", "M-17"], milkL: 40,
     image: "evaporada",
   },
   "PRD-003": {
     sku: "PRD-003", name: "Leche fresca pasteurizada", short: "Fresca", unit: "1 L", pack: "Caja de 12 unidades",
     listPrice: 54, stdCost: 35, minMargin: 0.25, kg: 13, m3: 0.018, shelfDays: 21, minLifePct: 0.7,
-    cold: true, perPallet: 60, dailyDemand: 300, safety: 100, rate: 100, minLot: 100, inspectionH: 4,
+    cold: true, perPallet: 60, dailyDemand: 20, safety: 20, target: 60, rate: 40, minLot: 20, inspectionH: 4,
     crew: 5, machines: ["M-01", "M-02", "M-03", "M-12", "M-13", "M-14", "M-15", "M-16", "M-17", "M-18"],
     milkL: 12.4, image: "fresca",
   },
@@ -63,7 +64,7 @@ export const CLIENTS: ClientMaster[] = [
   { id: "CLI-SM-002", name: "SANTA MARÍA", legal: "Distribuidora Santa María E.I.R.L.", ruc: "20999000022 (académico)", credit: 0, termDays: 0, window: [9, 13], node: "SJL", district: "San Juan de Lurigancho", address: "Av. Próceres de la Independencia 2150, SJL (sintética)", contact: "Luis Huamán", phone: "900 000 202" },
   { id: "CLI-NC-003", name: "NORTE CENTRO", legal: "Mayorista Norte Centro S.A.", ruc: "20999000033 (académico)", credit: 8000, termDays: 15, window: [8, 12], node: "OLI", district: "Los Olivos", address: "Av. Carlos Izaguirre 990, Los Olivos (sintética)", contact: "Carmen Rojas", phone: "900 000 303" },
 ];
-export const COMMERCIAL = { autoMax: 0.05, chiefMax: 0.1, quoteDays: 7, codMax: 15000 };
+export const COMMERCIAL = { autoMax: 0.05, chiefMax: 0.1, quoteDays: 7 };
 
 export interface MachineMaster { id: string; name: string; products: string; capacity: string; pmDays: number; pmHours: number }
 export const MACHINES: MachineMaster[] = [
@@ -71,16 +72,16 @@ export const MACHINES: MachineMaster[] = [
   { id: "M-02", name: "Estandarización y almacenamiento intermedio", products: "Los tres", capacity: "16,000 L/h", pmDays: 30, pmHours: 2 },
   { id: "M-03", name: "Homogeneizador UHT/fresca", products: "UHT y fresca", capacity: "4,000 L/h", pmDays: 60, pmHours: 3 },
   { id: "M-04", name: "Tratamiento UHT", products: "UHT", capacity: "200 cajas/h", pmDays: 30, pmHours: 4 },
-  { id: "M-05", name: "Envasadora aséptica", products: "UHT", capacity: "150 cajas/h", pmDays: 30, pmHours: 2 },
+  { id: "M-05", name: "Envasadora aséptica", products: "UHT", capacity: "60 cajas/h", pmDays: 30, pmHours: 2 },
   { id: "M-06", name: "Empaquetadora UHT", products: "UHT", capacity: "200 cajas/h", pmDays: 30, pmHours: 2 },
   { id: "M-07", name: "Evaporador", products: "Evaporada", capacity: "350 cajas/h", pmDays: 45, pmHours: 6 },
   { id: "M-08", name: "Homogeneizador de evaporada", products: "Evaporada", capacity: "350 cajas/h", pmDays: 60, pmHours: 3 },
-  { id: "M-09", name: "Llenadora y cerradora de latas", products: "Evaporada", capacity: "300 cajas/h", pmDays: 30, pmHours: 4 },
-  { id: "M-10", name: "Esterilizador", products: "Evaporada", capacity: "300 cajas/ciclo 1 h", pmDays: 45, pmHours: 4 },
+  { id: "M-09", name: "Llenadora y cerradora de latas", products: "Evaporada", capacity: "90 cajas/h", pmDays: 30, pmHours: 4 },
+  { id: "M-10", name: "Esterilizador", products: "Evaporada", capacity: "30 cajas/ciclo de 20 min", pmDays: 45, pmHours: 4 },
   { id: "M-11", name: "Enfriamiento y empaquetado", products: "Evaporada", capacity: "350 cajas/h", pmDays: 30, pmHours: 2 },
   { id: "M-12", name: "Pasteurizador", products: "Fresca", capacity: "150 cajas/h", pmDays: 30, pmHours: 2 },
   { id: "M-13", name: "Enfriador", products: "Fresca", capacity: "150 cajas/h", pmDays: 30, pmHours: 2 },
-  { id: "M-14", name: "Envasadora refrigerada", products: "Fresca", capacity: "100 cajas/h", pmDays: 30, pmHours: 2 },
+  { id: "M-14", name: "Envasadora refrigerada", products: "Fresca", capacity: "40 cajas/h", pmDays: 30, pmHours: 2 },
   { id: "M-15", name: "Empaquetadora fresca", products: "Fresca", capacity: "150 cajas/h", pmDays: 30, pmHours: 2 },
   { id: "M-16", name: "Sistema CIP", products: "Los tres", capacity: "1 circuito simultáneo", pmDays: 30, pmHours: 2 },
   { id: "M-17", name: "Servicios de vapor y energía", products: "Los tres", capacity: "Compartido", pmDays: 30, pmHours: 4 },
@@ -97,32 +98,27 @@ export const CREWS: { id: string; name: string; perShift: number }[] = [
   { id: "PRD-003", name: "Línea fresca", perShift: 5 },
   { id: "MAN", name: "Mantenimiento (técnicos)", perShift: 4 },
   { id: "CAL", name: "Calidad (analistas)", perShift: 3 },
-  { id: "ALM", name: "Almacenes (operarios)", perShift: 10 },
+  { id: "ALM", name: "Almacenes (operarios)", perShift: 3 },
 ];
 
 export interface MaterialMaster { id: string; name: string; unit: string; price: number; safety: number; minLot: number; leadDays: number; per: Partial<Record<Sku, number>> }
 export const MATERIALS: MaterialMaster[] = [
   { id: "MAT-LECHE", name: "Leche cruda", unit: "L", price: 1.7, safety: 0, minLot: 0, leadDays: 0, per: { "PRD-001": 12.4, "PRD-002": 40, "PRD-003": 12.4 } },
-  { id: "MAT-ENV-UHT", name: "Envase UHT 1 L", unit: "und", price: 0.4, safety: 14400, minLot: 12000, leadDays: 4, per: { "PRD-001": 12 } },
-  { id: "MAT-LATA", name: "Cuerpo de lata 400 g", unit: "und", price: 0.45, safety: 86400, minLot: 48000, leadDays: 5, per: { "PRD-002": 48 } },
-  { id: "MAT-TAPA", name: "Tapa de lata", unit: "und", price: 0.1, safety: 86400, minLot: 48000, leadDays: 5, per: { "PRD-002": 48 } },
-  { id: "MAT-ENV-FRE", name: "Envase leche fresca 1 L", unit: "und", price: 0.3, safety: 7200, minLot: 8000, leadDays: 3, per: { "PRD-003": 12 } },
-  { id: "MAT-EMB-UHT", name: "Embalaje UHT", unit: "und", price: 1.2, safety: 1200, minLot: 1000, leadDays: 3, per: { "PRD-001": 1 } },
-  { id: "MAT-EMB-EVA", name: "Embalaje evaporada", unit: "und", price: 1.8, safety: 1800, minLot: 1000, leadDays: 3, per: { "PRD-002": 1 } },
-  { id: "MAT-EMB-FRE", name: "Embalaje fresca", unit: "und", price: 1.0, safety: 600, minLot: 1000, leadDays: 3, per: { "PRD-003": 1 } },
-  { id: "MAT-ETQ", name: "Identificación logística", unit: "und", price: 0.1, safety: 3600, minLot: 5000, leadDays: 2, per: { "PRD-001": 1, "PRD-002": 1, "PRD-003": 1 } },
+  { id: "MAT-ENV-UHT", name: "Envase UHT 1 L", unit: "und", price: 0.4, safety: 360, minLot: 360, leadDays: 4, per: { "PRD-001": 12 } },
+  { id: "MAT-LATA", name: "Lata completa 400 g", unit: "und", price: 0.55, safety: 1440, minLot: 1440, leadDays: 5, per: { "PRD-002": 48 } },
+  { id: "MAT-ENV-FRE", name: "Envase leche fresca 1 L", unit: "und", price: 0.3, safety: 240, minLot: 240, leadDays: 3, per: { "PRD-003": 12 } },
+  { id: "MAT-EMB-UHT", name: "Embalaje UHT", unit: "und", price: 1.2, safety: 30, minLot: 30, leadDays: 3, per: { "PRD-001": 1 } },
+  { id: "MAT-EMB-EVA", name: "Embalaje evaporada", unit: "und", price: 1.8, safety: 30, minLot: 30, leadDays: 3, per: { "PRD-002": 1 } },
+  { id: "MAT-EMB-FRE", name: "Embalaje fresca", unit: "und", price: 1.0, safety: 20, minLot: 20, leadDays: 3, per: { "PRD-003": 1 } },
+  { id: "MAT-ETQ", name: "Identificación logística", unit: "und", price: 0.1, safety: 80, minLot: 80, leadDays: 2, per: { "PRD-001": 1, "PRD-002": 1, "PRD-003": 1 } },
 ];
 export const ACOPIO = [
-  { id: "ACO-01", name: "Norte Chico", cap: 18000, hour: 3 },
-  { id: "ACO-02", name: "Huaral", cap: 16000, hour: 3 },
-  { id: "ACO-03", name: "Valle de Lima", cap: 18000, hour: 4 },
-  { id: "ACO-04", name: "Respaldo regional", cap: 12000, hour: 4 },
+  { id: "ACO-01", name: "Norte Chico", cap: 4000, hour: 3 },
+  { id: "ACO-02", name: "Huaral (respaldo)", cap: 3000, hour: 4 },
 ];
 export const SUPPLIERS = [
-  { id: "PRV-01", name: "Envases Andinos S.A. (sintético)", family: "Envases y tapas", primary: true, surcharge: 0, extraLead: 0 },
-  { id: "PRV-02", name: "Pack Lima S.A.C. (sintético)", family: "Envases y tapas", primary: false, surcharge: 0.1, extraLead: 1 },
-  { id: "PRV-03", name: "Cartones del Pacífico (sintético)", family: "Embalaje e identificación", primary: true, surcharge: 0, extraLead: 0 },
-  { id: "PRV-04", name: "Corrugados Rímac (sintético)", family: "Embalaje e identificación", primary: false, surcharge: 0.1, extraLead: 1 },
+  { id: "PRV-01", name: "Envases Andinos S.A. (sintético)", family: "Envases, embalajes e identificación", primary: true, surcharge: 0, extraLead: 0 },
+  { id: "PRV-02", name: "Pack Lima S.A.C. (sintético)", family: "Envases, embalajes e identificación", primary: false, surcharge: 0.1, extraLead: 1 },
 ];
 export const EXTERNAL = [
   { id: "EXT-TEC-01", cover: "Reparación mecánica y eléctrica", mobH: 2, rate: "S/ 160/h" },
@@ -134,15 +130,17 @@ export const EXTERNAL = [
 
 export const ZONES = [
   { id: "Z-REC", name: "Recepción PT", cap: 30 },
-  { id: "Z-QMS-S", name: "Inspección secos", cap: 500 },
-  { id: "Z-QMS-F", name: "Inspección refrigerada", cap: 20 },
-  { id: "Z-SEC", name: "Liberados secos", cap: 400 },
-  { id: "Z-FRI", name: "Liberados refrigerados", cap: 40 },
+  { id: "Z-QMS-S", name: "Inspección secos", cap: 16 },
+  { id: "Z-QMS-F", name: "Inspección refrigerada", cap: 4 },
+  { id: "Z-SEC", name: "Liberados secos Huachipa", cap: 24 },
+  { id: "Z-FRI", name: "Liberados refrigerados Huachipa", cap: 8 },
+  { id: "Z-AQP", name: "Arequipa", cap: 8 },
+  { id: "Z-TRA", name: "Traslado a Huachipa", cap: 14 },
   { id: "Z-BLO", name: "Bloqueados / rechazados", cap: 80 },
   { id: "Z-STG", name: "Predespacho seco", cap: 30 },
   { id: "Z-STF", name: "Predespacho refrigerado", cap: 15 },
 ];
-export const WMS_RATES = { pickDry: 120, pickCold: 90, pack: 160, loadPallets: 12, dockMin: 10, pickers: 4, packStations: 3 };
+export const WMS_RATES = { pickDry: 120, pickCold: 90, pack: 160, loadPallets: 12, dockMin: 10, pickers: 3, packStations: 1, forklifts: 2, docks: 2 };
 
 export interface VehicleMaster { id: string; plate: string; type: string; kg: number; m3: number; pallets: number; cold: boolean; mixed: boolean; perKm: number }
 export const VEHICLES: VehicleMaster[] = [
@@ -152,7 +150,7 @@ export const VEHICLES: VehicleMaster[] = [
   { id: "VEH-04", plate: "ABC-404", type: "Camión frigorífico pesado (compartimentado)", kg: 8000, m3: 32, pallets: 14, cold: true, mixed: true, perKm: 3.2 },
 ];
 export const TANKERS = [
-  { id: "CIS-01", liters: 20000 }, { id: "CIS-02", liters: 20000 }, { id: "CIS-03", liters: 20000 }, { id: "CIS-04", liters: 15000 },
+  { id: "CIS-01", liters: 4000 }, { id: "CIS-02", liters: 3000 },
 ];
 export const DRIVERS = [
   { id: "CON-01", name: "Jorge Salas", shift: [6, 16] as [number, number] },
@@ -196,15 +194,15 @@ export function trafficFactor(hour: number): number {
 }
 
 export const BUDGET_CENTERS = [
-  { id: "PRO", name: "Producción y materiales directos", amount: 4300000 },
-  { id: "MAN", name: "Mantenimiento", amount: 150000 },
-  { id: "CAL", name: "Calidad", amount: 100000 },
-  { id: "ABA", name: "Abastecimiento y logística de entrada", amount: 100000 },
-  { id: "ALM", name: "Almacenes", amount: 90000 },
-  { id: "TRA", name: "Transporte y distribución", amount: 250000 },
-  { id: "COM", name: "Comercial", amount: 60000 },
-  { id: "ADM", name: "Administración", amount: 100000 },
-  { id: "CON", name: "Contingencias", amount: 150000 },
+  { id: "PRO", name: "Producción y materiales directos", amount: 150000 },
+  { id: "MAN", name: "Mantenimiento", amount: 12000 },
+  { id: "CAL", name: "Calidad", amount: 6000 },
+  { id: "ABA", name: "Abastecimiento y logística de entrada", amount: 5000 },
+  { id: "ALM", name: "Almacenes", amount: 6000 },
+  { id: "TRA", name: "Transporte y distribución", amount: 12000 },
+  { id: "COM", name: "Comercial", amount: 3000 },
+  { id: "ADM", name: "Administración", amount: 4000 },
+  { id: "CON", name: "Contingencias", amount: 10000 },
 ];
 export const FACULTIES = { purchase: 20000, outsourcing: 10000, corrective: 5000, invAdjBoxes: 2, invAdjCost: 300 };
 export const LABOR = { hour: 15, extraHour: 25, maintHour: 35 };

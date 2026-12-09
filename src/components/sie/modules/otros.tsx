@@ -28,12 +28,13 @@ export function BI() {
 function resources(v: InternalView, kind: string): { id: string; label: string }[] {
   switch (kind) {
     case "machine": return MACHINES.map((m) => ({ id: m.id, label: `${m.id} ${m.name}` }));
+    case "milk": return v.milk.filter((b) => b.quality !== "rechazado").map((b) => ({ id: b.id, label: `${b.id} · ${b.liters} L · ${b.quality}` }));
     case "lot": return v.lots.filter((l) => l.qty > 0 && l.quality !== "rechazado").map((l) => ({ id: l.id, label: `${l.id} · ${PRODUCTS[l.sku].short} · ${l.qty} cj · ${l.quality}` }));
     case "vehicle": return VEHICLES.map((x) => ({ id: x.id, label: `${x.id} ${x.type}` }));
     case "driver": return DRIVERS.map((x) => ({ id: x.id, label: `${x.id} ${x.name}` }));
     case "crew": return CREWS.map((x) => ({ id: x.id, label: x.name }));
     case "material": return MATERIALS.filter((m) => m.id !== "MAT-LECHE").map((m) => ({ id: m.id, label: m.name }));
-    case "po": return v.purchases.filter((p) => p.status === "emitida").map((p) => ({ id: p.id, label: `${p.id} · ${p.materialId}` }));
+    case "po": return v.purchases.filter((p) => ["emitida", "en_inspeccion"].includes(p.status)).map((p) => ({ id: p.id, label: `${p.id} · ${p.materialId}` }));
     case "center": return ACOPIO.map((c) => ({ id: c.id, label: `${c.id} ${c.name}` }));
     case "edge": return EDGES.map((e) => ({ id: e.id, label: `${e.id} ${e.name}` }));
     case "budget": return BUDGET_CENTERS.map((b) => ({ id: b.id, label: b.name }));
@@ -64,7 +65,7 @@ export function Simulacion() {
           <label className="field">Área<select value={area} onChange={(e) => { setArea(e.target.value); const f = INCIDENT_TYPES.find((x) => x.area === e.target.value); if (f) setType(f.type); setForm({ ...form, resource: "" }); }}>{areas.map((a) => <option key={a}>{a}</option>)}</select></label>
           <label className="field">Tipo de incidencia<select value={type} onChange={(e) => { setType(e.target.value); setForm({ ...form, resource: "" }); }}>{INCIDENT_TYPES.filter((x) => x.area === area).map((x) => <option key={x.type} value={x.type}>{x.label}</option>)}</select></label>
           {t && t.resource !== "none" && <label className="field wide">Recurso afectado<select value={form.resource} onChange={(e) => setForm({ ...form, resource: e.target.value })}>{res.length ? res.map((r) => <option key={r.id} value={r.id}>{r.label}</option>) : <option value="">No hay recursos disponibles</option>}</select></label>}
-          {t?.severity && <label className="field">Gravedad<select value={form.severity} onChange={(e) => setForm({ ...form, severity: e.target.value })}>{(t.type === "incidencia_vial" ? Object.entries(ROAD_SEVERITY).map(([k2, s]) => [k2, s.label]) : [["leve", "Leve (30 min)"], ["moderada", "Moderada (2 h)"], ["grave", "Grave (6 h)"], ["critica", "Crítica (12 h)"]]).map(([k2, l]) => <option key={k2} value={k2}>{l}</option>)}</select></label>}
+          {t?.severity && <label className="field">Gravedad<select value={form.severity} onChange={(e) => setForm({ ...form, severity: e.target.value })}>{(t.type === "incidencia_vial" ? Object.entries(ROAD_SEVERITY).map(([k2, s]) => [k2, s.label]) : [["leve", "Leve (15–45 min)"], ["moderada", "Moderada (1–4 h)"], ["grave", "Grave (4–8 h)"], ["critica", "Crítica (más de 8 h)"]]).map(([k2, l]) => <option key={k2} value={k2}>{l}</option>)}</select></label>}
           {t?.duration !== undefined && <label className="field">Duración estimada (h)<input inputMode="decimal" placeholder={String(t.duration)} value={form.duration} onChange={(e) => setForm({ ...form, duration: e.target.value })} /></label>}
           {t?.magnitude && <label className="field">{t.magnitude.label}<input inputMode="decimal" placeholder={String(t.magnitude.def)} value={form.magnitude} onChange={(e) => setForm({ ...form, magnitude: e.target.value })} /></label>}
           <label className="field wide">Descripción<input value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="Opcional" /></label>
@@ -107,9 +108,9 @@ export function Configuracion() {
       <Section title="Clientes">
         <Table head={["Código", "Cliente", "Línea", "Plazo", "Ventana", "Distrito"]}>{CLIENTS.map((c) => <tr key={c.id}><td>{c.id}</td><td>{c.name}</td><td>{soles(c.credit)}</td><td>{c.termDays ? `${c.termDays} días` : "Contado"}</td><td>{c.window[0]}:00–{c.window[1]}:00</td><td>{c.district}</td></tr>)}</Table>
       </Section>
-      <Section title="Políticas y facultades">
+      <Section collapsed title="Políticas y facultades">
         <Table head={["Política", "Valor"]}>
-          {[["Descuento automático del agente", `hasta ${COMMERCIAL.autoMax * 100} %`], ["Descuento de Jefatura Comercial", `> 5 % hasta ${COMMERCIAL.chiefMax * 100} %`], ["Vigencia de cotización", `${COMMERCIAL.quoteDays} días`], ["Contra entrega máximo", soles(COMMERCIAL.codMax)], ["Compra rutinaria automática", `hasta ${soles(FACULTIES.purchase)}`], ["Tercerización de emergencia", `hasta ${soles(FACULTIES.outsourcing)}`], ["Mantenimiento correctivo", `hasta ${soles(FACULTIES.corrective)}`], ["Ajuste de inventario", `≤ ${FACULTIES.invAdjBoxes} cajas y ≤ ${soles(FACULTIES.invAdjCost)}`], ["Alertas presupuestales", "80 % y 90 %"], ["Horizonte firme / detallado", "48 h / 21 días"]].map(([a, b]) => <tr key={a}><td>{a}</td><td>{b}</td></tr>)}
+          {[["Descuento automático del agente", `hasta ${COMMERCIAL.autoMax * 100} %`], ["Descuento de Jefatura Comercial", `> 5 % hasta ${COMMERCIAL.chiefMax * 100} %`], ["Vigencia de cotización", `${COMMERCIAL.quoteDays} días`], ["Pago contra entrega", "Sin límite adicional al importe del pedido"], ["Compra rutinaria automática", `hasta ${soles(FACULTIES.purchase)}`], ["Tercerización de emergencia", `hasta ${soles(FACULTIES.outsourcing)}`], ["Mantenimiento correctivo", `hasta ${soles(FACULTIES.corrective)}`], ["Ajuste de inventario", `≤ ${FACULTIES.invAdjBoxes} cajas y ≤ ${soles(FACULTIES.invAdjCost)}`], ["Alertas presupuestales", "80 % y 90 %"], ["Horizonte firme / detallado", "48 h / 21 días"]].map(([a, b]) => <tr key={a}><td>{a}</td><td>{b}</td></tr>)}
         </Table>
       </Section>
     </div>

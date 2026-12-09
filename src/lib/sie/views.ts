@@ -109,7 +109,7 @@ export function kpis(s: SieState) {
     mantenimiento: { availability: up * 100, mtbf: failures ? hours / failures : null, mttr: failures ? repairH / failures : null, failures },
     abastecimiento: { received: pos.length, open: s.purchases.filter((p) => ["emitida", "en_inspeccion"].includes(p.status)).length },
     calidad: { released, rejected, pending: s.lots.filter((l) => l.quality === "inspeccion" || l.quality === "lista_decision").length },
-    wms: { free: SKUS.map((k) => ({ sku: k, qty: s.lots.filter((l) => l.sku === k && l.quality === "liberado").reduce((a, l) => a + lotFree(l), 0) })) },
+    wms: { free: SKUS.map((k) => ({ sku: k, qty: s.lots.filter((l) => l.sku === k && l.quality === "liberado" && l.zone !== "Z-AQP" && l.zone !== "Z-TRA").reduce((a, l) => a + lotFree(l), 0) })) },
     tms: { otifOriginal, otifLast, deliveries: done.length, utilization: vehUtil.length ? (vehUtil.reduce((a, x) => a + x, 0) / vehUtil.length) * 100 : null, km: s.trips.reduce((a, t) => a + (t.status === "finalizado" ? t.km : 0), 0) },
     finanzas: { revenue, cogs, expenses, result: revenue - cogs - expenses, cash: b["Caja y bancos"] ?? 0, ar, overdue, margin: revenue ? ((revenue - cogs) / revenue) * 100 : null },
     orquestador: { automation: elig ? (s.stats.autoActs / elig) * 100 : null, events: s.stats.totalEvents, incidents: s.incidents.length, avgResponseSec: resolved.length ? resolved.reduce((a, i) => a + ((i.respondedAt ?? 0) - (i.activatedAt ?? 0) > 0 ? 0 : 0), 0) : null },

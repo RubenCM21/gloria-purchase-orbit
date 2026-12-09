@@ -73,12 +73,14 @@ export function applyInternalOp(s: SieState, o: InternalOp, realNow: number): st
       s.stats.humanActs += 1;
       budgetCommit(s, "MAN", 0);
       log(s, "REPARACION_ACREDITADA", "PM", ot.id, `Reparación y pruebas técnicas registradas (${ot.machineId})`, { next: ot.sanitaryMin ? "Control sanitario de Calidad" : "Habilitar equipo" });
-      if (ot.sanitaryMin > 0) { ot.status = "esperando_sanitaria"; if (m) m.status = "esperando_sanitaria"; return "ok"; }
+      if (ot.sanitaryMin > 0) { ot.status = "esperando_sanitaria"; ot.sanitaryDue = s.now + ot.sanitaryMin * MIN; if (m) { m.status = "esperando_sanitaria"; m.availableAgain = ot.sanitaryDue; } return "ok"; }
       return closeOt(s, ot.id);
     }
     case "ot_sanitary": {
       const ot = s.workOrders.find((w) => w.id === o.otId);
       if (!ot || ot.status !== "esperando_sanitaria") return "OT no requiere liberación sanitaria";
+      if (ot.kind !== "correctivo") return "Control rutinario en curso; se registra al finalizar";
+      if (!ot.sanitaryDue || s.now < ot.sanitaryDue) return "El tiempo del control sanitario aún no se ha cumplido";
       s.stats.humanActs += 1;
       log(s, "LIBERACION_SANITARIA", "QMS", ot.id, `Conformidad sanitaria posmantenimiento (${ot.sanitaryMin} min)`);
       return closeOt(s, ot.id);
@@ -125,7 +127,7 @@ export function applyInternalOp(s: SieState, o: InternalOp, realNow: number): st
 
 function closeOt(s: SieState, otId: string): string {
   const ot = s.workOrders.find((w) => w.id === otId);
-  if (!ot) return "OT no encontrada";
+  if (!ot || ot.status === "cerrada") return "OT no encontrada o ya cerrada";
   ot.status = "cerrada";
   const m = s.machines.find((x) => x.id === ot.machineId);
   if (m) { m.status = "operativa"; m.condition = 90; m.otId = null; m.repairHours += (s.now - (m.downSince ?? s.now)) / HOUR; m.downSince = null; m.availableAgain = null; }
@@ -142,7 +144,7 @@ function qmsDecide(s: SieState, lotId: string, decision: "liberar" | "retener" |
   const l = s.lots.find((x) => x.id === lotId);
   if (!l) return "Lote no encontrado";
   if (l.quality === "liberado" || l.quality === "rechazado") return "El lote ya tiene una decisión final.";
-  if (decision === "liberar" && l.quality === "inspeccion") return "Resultados incompletos o plazo de inspección no cumplido: no se puede liberar.";
+  if (decision === "liberar" && (l.quality === "inspeccion" || s.now < l.releaseDue)) return "Resultados incompletos o plazo de inspección no cumplido: no se puede liberar.";
   s.stats.humanActs += 1;
   const p = PRODUCTS[l.sku];
   const q = Math.max(1, Math.min(l.qty, Math.round(qty ?? l.qty)));

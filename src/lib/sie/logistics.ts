@@ -1,7 +1,7 @@
 // A4 WMS preparation times and A5 TMS: consolidation, routing (Dijkstra) and trip timeline.
 import { CLIENTS, DRIVERS, EDGES, NODES, PRODUCTS, TRANSPORT, VEHICLES, WMS_RATES, trafficFactor } from "./master";
-import type { Delivery, Leg, Line, SieState, Stop, Trip } from "./types";
-import { DAY, HOUR, MIN, at } from "./time";
+import type { Delivery, Leg, Line, Lot, SieState, Stop, Trip } from "./types";
+import { DAY, HOUR, MIN, at, dayStart } from "./time";
 import { log, nextId, schedule } from "./core";
 import { round2 } from "./format";
 
@@ -15,6 +15,28 @@ export function loadOf(lines: Line[]): { kg: number; m3: number; pallets: number
   return { kg: Math.round(kg), m3: round2(m3), pallets, boxes, cold };
 }
 export const MAX_LOAD = { kg: 8000, pallets: 14, m3: 32 };
+
+export function transferPlan(s: SieState, lot: Lot): { vehicleId: string; depart: number; arrive: number; cost: number } | null {
+  const existing = s.transfers.find((t) => t.lotId === lot.id && t.status !== "recibido");
+  if (existing) return existing;
+  const load = loadOf([{ sku: lot.sku, qty: lot.qty }]);
+  for (let day = 0; day < 21; day++) {
+    const depart = Math.max(s.now + HOUR, at(dayStart(s.now) + day * DAY, 6));
+    const arrive = depart + 2 * DAY;
+    for (const v of VEHICLES) {
+      if (load.kg > v.kg || load.m3 > v.m3 || load.pallets > v.pallets || (load.cold && !v.cold) || (!load.cold && v.cold && !v.mixed)) continue;
+      const state = s.vehicles.find((x) => x.id === v.id);
+      if (!state || (state.status !== "operativo" && (!state.until || state.until > depart))) continue;
+      if (s.transfers.some((t) => t.vehicleId === v.id && t.status !== "recibido" && t.depart < arrive && t.arrive > depart)) continue;
+      if (s.trips.some((t) => t.vehicleId === v.id && t.status !== "cancelado" && t.depart < arrive && t.returnAt > depart)) continue;
+      const cost = round2(1000 * v.perKm + 16 * TRANSPORT.driverHour);
+      const b = s.budget.find((x) => x.id === "TRA");
+      if (!b || cost > b.amount - b.executed - b.committed) continue;
+      return { vehicleId: v.id, depart, arrive, cost };
+    }
+  }
+  return null;
+}
 
 function edgeOpen(s: SieState, edgeId: string, t: number): { open: boolean; factor: number } {
   const inc = s.roads.filter((r) => r.edgeId === edgeId && r.until > t);
@@ -104,6 +126,7 @@ export function buildTrip(s: SieState, date: number, deliveries: Delivery[], dri
 function vehicleFree(s: SieState, vid: string, date: number, exceptTrip?: string): boolean {
   const v = s.vehicles.find((x) => x.id === vid);
   if (!v) return false;
+  if (s.transfers.some((t) => t.vehicleId === vid && t.status !== "recibido" && t.depart < date + DAY && t.arrive > date)) return false;
   if (v.status !== "operativo" && (v.until === null || v.until > at(date, 6))) return false;
   return !s.trips.some((t) => t.vehicleId === vid && t.date === date && t.status !== "cancelado" && t.id !== exceptTrip);
 }

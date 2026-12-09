@@ -76,7 +76,7 @@ function planDeliveries(s: SieState, clientId: string, lines: Line[], mode: "uni
     firstDay = firstDay === null ? d0 : Math.min(firstDay, d0);
   }
   const kinds = new Set(used.map((u) => u.kind));
-  const availability = kinds.has("ctp") ? "Requiere capacidad adicional (nueva OP)" : kinds.has("op") || used.some((u) => u.label.startsWith("Lote en inspección")) ? "Stock + suministro futuro (lotes en inspección / OP programadas)" : "Cubierto con stock liberado";
+  const availability = kinds.has("ctp") ? "Requiere capacidad adicional (nueva OP)" : kinds.has("op") || used.some((u) => u.label.startsWith("Lote en inspección") || u.label.startsWith("Traslado Arequipa")) ? "Stock + suministro futuro (inspección / OP / traslado Arequipa)" : "Cubierto con stock liberado";
   let groups: { date: number; lines: Line[] }[] = [{ date: full, lines }];
   if (mode === "parcial" && firstDay !== null && firstDay < full) {
     const early: Line[] = [], late: Line[] = [];
@@ -147,9 +147,9 @@ export function evaluateQuote(s: SieState, q: Quote): QuoteEval {
   let req = 0, payOk = false, payNote = "";
   switch (q.payment) {
     case "anticipado": req = pr.total; payOk = advancePaid + 0.01 >= req; payNote = payOk ? "Pago anticipado verificado" : pending ? "Pago declarado: Finanzas está verificando la referencia" : `Debe abonarse S/ ${req.toFixed(2)} antes del registro`; break;
-    case "credito": payOk = pr.total <= credit.available + 0.01; payNote = payOk ? `Dentro de la línea disponible (${credit.termDays} días)` : `Excede el crédito disponible (S/ ${credit.available.toFixed(2)}): elige abono inicial + crédito o contado`; break;
+    case "credito": req = requiredAdvance(pr.total, credit.available); payOk = pr.total <= credit.available + 0.01; payNote = payOk ? `Dentro de la línea disponible (${credit.termDays} días)` : `Excede el crédito disponible (S/ ${credit.available.toFixed(2)}): abono inicial S/ ${req.toFixed(2)} + crédito, o pago completo al contado`; break;
     case "abono_credito": req = requiredAdvance(pr.total, credit.available); payOk = credit.line > 0 && advancePaid + 0.01 >= req; payNote = credit.line <= 0 ? "El cliente no tiene línea de crédito" : payOk ? `Abono S/ ${req.toFixed(2)} verificado; saldo financiado S/ ${(pr.total - req).toFixed(2)}` : pending ? "Abono declarado: Finanzas está verificando" : `Abono inicial requerido S/ ${req.toFixed(2)}`; break;
-    case "contra_entrega": payOk = pr.total <= COMMERCIAL.codMax; payNote = payOk ? "Pago completo al recibir la mercadería" : `Contra entrega solo hasta S/ ${COMMERCIAL.codMax.toLocaleString("es-PE")} por control de riesgo`; break;
+    case "contra_entrega": payOk = true; payNote = "Pago completo al recibir la mercadería"; break;
     default: payNote = "Falta elegir la modalidad de pago";
   }
   if (!q.lines.length) issues.push("Agrega al menos un producto");

@@ -21,7 +21,7 @@ export function applyIncident(s: SieState, inc: Incident): void {
       inc.durationH = 0;
       m.status = "averiada"; m.failures += 1; m.downSince = s.now; m.condition = Math.min(m.condition, 40);
       const cost = round2(hours * 35 * 2 + (sev === "grave" || sev === "critica" ? 1200 : 300));
-      const ot = { id: nextId(s, "OT"), machineId: m.id, kind: "correctivo" as const, severity: sev, start: s.now, estEnd: s.now + hours * HOUR, status: "en_ejecucion" as const, cost, incidentId: inc.id, sanitaryMin: sev === "leve" ? 0 : SANITARY_MIN[sev], note: inc.description || "Falla registrada", token: 1 };
+      const ot = { id: nextId(s, "OT"), machineId: m.id, kind: "correctivo" as const, severity: sev, start: s.now, estEnd: s.now + hours * HOUR, status: "en_ejecucion" as const, cost, incidentId: inc.id, sanitaryMin: SANITARY_MIN[sev], note: inc.description || "Falla registrada", token: 1 };
       s.workOrders.push(ot); m.otId = ot.id; m.availableAgain = ot.estEnd;
       schedule(s, ot.estEnd, "REPAIR_DONE", ot.id, 1);
       add("PM", "A2");
@@ -75,11 +75,41 @@ export function applyIncident(s: SieState, inc: Incident): void {
       const lost = Math.min(st.qty, inc.magnitude);
       st.qty -= lost;
       const mm = MATERIALS.find((m) => m.id === inc.resource);
+      if (mm && lost > 0) post(s, `Baja de material ${inc.id}`, [{ account: "Costo de no calidad", debit: round2(lost * mm.price) }, { account: "Inventario materiales", credit: round2(lost * mm.price) }]);
       add("A3", "A2");
       inc.impact.push(`${lost} und de ${mm?.name ?? inc.resource} indisponibles`);
       inc.alternatives.push("Compras pendientes", "Proveedor alternativo (+10 %)", "Reposición urgente");
       if (mm && st.qty < mm.safety) { createPurchase(s, mm.id, Math.max(mm.minLot, Math.ceil((mm.safety - st.qty + lost) / mm.minLot) * mm.minLot), true, "Reposición urgente por incidencia"); inc.solution = "Compra urgente a proveedor alternativo"; }
       else inc.solution = "Stock remanente sobre el stock de seguridad: sin compra urgente";
+      return;
+    }
+    case "leche_rechazada": case "leche_retenida": {
+      const batch = s.milk.find((b) => b.id === inc.resource);
+      if (!batch || batch.quality === "rechazado") return;
+      batch.quality = inc.type === "leche_rechazada" ? "rechazado" : "retenido";
+      add("QMS", "A3", "A2");
+      if (batch.quality === "rechazado") post(s, `Rechazo leche ${inc.id}`, [{ account: "Costo de no calidad", debit: round2(batch.liters * 1.7) }, { account: "Inventario materiales", credit: round2(batch.liters * 1.7) }]);
+      inc.impact.push(`${batch.liters} L no aptos para producción`);
+      inc.solution = "Leche excluida; Abastecimiento recalcula el recojo según las OP afectadas";
+      log(s, "INSPECCION_LECHE_NO_CONFORME", "QMS", batch.id, inc.label);
+      return;
+    }
+    case "insumos_rechazados": case "insumos_retenidos": {
+      const po = s.purchases.find((p) => p.id === inc.resource);
+      if (!po || !["emitida", "en_inspeccion"].includes(po.status)) return;
+      const st = s.materials.find((m) => m.id === po.materialId);
+      if (inc.type === "insumos_rechazados") {
+        if (po.status === "en_inspeccion" && st) st.inInspection -= po.qty;
+        po.status = "rechazada";
+        const budget = s.budget.find((b) => b.id === "PRO"); if (budget) budget.committed = Math.max(0, budget.committed - po.total);
+      } else {
+        if (po.status === "emitida" && st) st.inInspection += po.qty;
+        po.status = "retenida";
+      }
+      po.token += 1;
+      add("QMS", "A3", "A2");
+      inc.solution = "Recepción no utilizable; MRP evalúa reposición sin contabilizar una factura no conforme";
+      log(s, "INSPECCION_INSUMOS_NO_CONFORME", "QMS", po.id, inc.label);
       return;
     }
     case "proveedor_retrasado": {
@@ -256,6 +286,12 @@ export function clearIncident(s: SieState, inc: Incident): void {
     case "ausencia_conductor": { const d = s.drivers.find((x) => x.id === inc.resource); if (d) { d.available = true; d.until = null; } break; }
     case "falla_api_ia": s.aiDown = false; break;
     case "falla_montacargas": s.forkliftDownUntil = 0; break;
+    case "insumos_retenidos": {
+      const po = s.purchases.find((p) => p.id === inc.resource);
+      if (po?.status === "retenida") { po.status = "en_inspeccion"; schedule(s, s.now + 2 * HOUR, "MAT_INSPECTION", po.id); }
+      break;
+    }
+    case "leche_retenida": { const batch = s.milk.find((b) => b.id === inc.resource); if (batch?.quality === "retenido") batch.quality = "conforme"; break; }
     default: break;
   }
   inc.status = "resuelta"; inc.resolvedAt = s.now;
